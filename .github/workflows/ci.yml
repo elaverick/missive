@@ -245,26 +245,19 @@ jobs:
 
               # The compose button must be independently clickable, without
               # triggering the search hover region that expands toward it.
-              # Expand search first; compose must stay hidden while the
-              # search field occupies the same header area.
+              # Expand Search, then move directly onto Compose without leaving
+              # the header. The Compose hit area must win and collapse Search.
               xdotool mousemove --sync 1020 32
               sleep 0.45
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-search-open.png"
-              xdotool mousemove --sync 700 32
-              sleep 0.45
-
-              xdotool mousemove --sync 0 0
-              import -window "$window_id" "artifacts/missive-inbox-${appearance}-before-compose.png"
-
-              # Hovering Compose should reveal its pill without activating Search.
               xdotool mousemove --sync 943 32
-              sleep 0.35
+              sleep 0.55
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose-hover.png"
-              compose_hover_diff=$(compare -metric AE -crop 90x32+900+16 "artifacts/missive-inbox-${appearance}-before-compose.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
+              compose_hover_diff=$(compare -metric AE -crop 90x32+900+16 "artifacts/missive-inbox-${appearance}-no-scrollbar.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
               compose_hover_diff_value=${compose_hover_diff%% *}
-              search_hover_diff=$(compare -metric AE -crop 150x32+990+16 "artifacts/missive-inbox-${appearance}-before-compose.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
+              search_hover_diff=$(compare -metric AE -crop 150x32+990+16 "artifacts/missive-inbox-${appearance}-no-scrollbar.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
               search_hover_diff_value=${search_hover_diff%% *}
-              echo "${appearance} compose hover changes=$compose_hover_diff_value; search-area changes=$search_hover_diff_value"
+              echo "${appearance} direct search-to-compose hover changes=$compose_hover_diff_value; search-area changes=$search_hover_diff_value"
               test "$compose_hover_diff_value" -gt 10
               test "$search_hover_diff_value" -eq 0
 
@@ -272,7 +265,7 @@ jobs:
               sleep 0.45
               xdotool mousemove --sync 0 0
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose.png"
-              compose_diff=$(compare -metric AE -crop 560x460+560+170 "artifacts/missive-inbox-${appearance}-before-compose.png" "artifacts/missive-inbox-${appearance}-compose.png" null: 2>&1 || true)
+              compose_diff=$(compare -metric AE -crop 560x460+560+170 "artifacts/missive-inbox-${appearance}-no-scrollbar.png" "artifacts/missive-inbox-${appearance}-compose.png" null: 2>&1 || true)
               compose_diff_value=${compose_diff%% *}
               echo "${appearance} compose-pane pixel changes: $compose_diff_value"
               test "$compose_diff_value" -gt 1000
