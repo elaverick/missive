@@ -255,7 +255,20 @@ jobs:
 
               xdotool mousemove --sync 0 0
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-before-compose.png"
-              xdotool mousemove --sync 943 32 click 1
+
+              # Hovering Compose should reveal its pill without activating Search.
+              xdotool mousemove --sync 943 32
+              sleep 0.35
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose-hover.png"
+              compose_hover_diff=$(compare -metric AE -crop 90x32+900+16 "artifacts/missive-inbox-${appearance}-before-compose.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
+              compose_hover_diff_value=${compose_hover_diff%% *}
+              search_hover_diff=$(compare -metric AE -crop 150x32+990+16 "artifacts/missive-inbox-${appearance}-before-compose.png" "artifacts/missive-inbox-${appearance}-compose-hover.png" null: 2>&1 || true)
+              search_hover_diff_value=${search_hover_diff%% *}
+              echo "${appearance} compose hover changes=$compose_hover_diff_value; search-area changes=$search_hover_diff_value"
+              test "$compose_hover_diff_value" -gt 10
+              test "$search_hover_diff_value" -eq 0
+
+              xdotool click 1
               sleep 0.45
               xdotool mousemove --sync 0 0
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose.png"
@@ -263,6 +276,25 @@ jobs:
               compose_diff_value=${compose_diff%% *}
               echo "${appearance} compose-pane pixel changes: $compose_diff_value"
               test "$compose_diff_value" -gt 1000
+
+              # Double-clicking the To line reveals CC; double-clicking CC reveals BCC.
+              xdotool mousemove --sync 520 190 click --repeat 2 --delay 110 1
+              sleep 0.3
+              xdotool mousemove --sync 0 0
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose-cc.png"
+              cc_diff=$(compare -metric AE -crop 220x100+420+175 "artifacts/missive-inbox-${appearance}-compose.png" "artifacts/missive-inbox-${appearance}-compose-cc.png" null: 2>&1 || true)
+              cc_diff_value=${cc_diff%% *}
+              echo "${appearance} To double-click CC-row changes: $cc_diff_value"
+              test "$cc_diff_value" -gt 10
+
+              xdotool mousemove --sync 520 226 click --repeat 2 --delay 110 1
+              sleep 0.3
+              xdotool mousemove --sync 0 0
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-compose-bcc.png"
+              bcc_diff=$(compare -metric AE -crop 220x100+420+205 "artifacts/missive-inbox-${appearance}-compose-cc.png" "artifacts/missive-inbox-${appearance}-compose-bcc.png" null: 2>&1 || true)
+              bcc_diff_value=${bcc_diff%% *}
+              echo "${appearance} CC double-click BCC-row changes: $bcc_diff_value"
+              test "$bcc_diff_value" -gt 10
 
               kill "$app_pid" 2>/dev/null || true
               wait "$app_pid" 2>/dev/null || true
