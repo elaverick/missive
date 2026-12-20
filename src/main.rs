@@ -676,10 +676,8 @@ impl eframe::App for MissiveApp {
                 let available = ui.available_rect_before_wrap();
                 let app_width = (available.width() - 40.0).min(1008.0);
                 let app_height = (available.height() - 40.0).min(585.0);
-                let app_rect = Rect::from_center_size(
-                    available.center(),
-                    Vec2::new(app_width, app_height),
-                );
+                let app_rect =
+                    Rect::from_center_size(available.center(), Vec2::new(app_width, app_height));
 
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(app_rect), |ui| {
                     Frame::new()
@@ -735,7 +733,8 @@ impl eframe::App for MissiveApp {
                                         );
 
                                         ui.add_space(40.0);
-                                        let reading_width = (ui.available_width() - 42.0).max(220.0);
+                                        let reading_width =
+                                            (ui.available_width() - 42.0).max(220.0);
                                         ui.allocate_ui_with_layout(
                                             Vec2::new(reading_width, content_height),
                                             Layout::top_down(Align::Min),
