@@ -481,21 +481,15 @@ impl MissiveApp {
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(Self::paper())
-                    .inner_margin(Margin::ZERO),
-            )
+            .frame(Frame::new().fill(Self::paper()).inner_margin(Margin::ZERO))
             .show(ctx, |ui| {
                 // CentralPanel's default layout is not a top-left anchored
                 // application layout. Set it explicitly so the header stays
                 // at the top and the message area consumes the remaining
                 // client height.
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    let header_rect = Rect::from_min_size(
-                        ui.cursor().min,
-                        Vec2::new(ui.available_width(), 58.0),
-                    );
+                    let header_rect =
+                        Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), 58.0));
                     let drag = ui.interact(
                         header_rect,
                         Id::new("window_drag_region"),
@@ -511,10 +505,7 @@ impl eframe::App for MissiveApp {
                         |ui| self.draw_title_bar(ctx, ui),
                     );
                     ui.painter().line_segment(
-                        [
-                            header_rect.left_bottom(),
-                            header_rect.right_bottom(),
-                        ],
+                        [header_rect.left_bottom(), header_rect.right_bottom()],
                         Stroke::new(0.8_f32, Self::line()),
                     );
 
@@ -525,8 +516,7 @@ impl eframe::App for MissiveApp {
                         |ui| {
                             ui.add_space(22.0);
                             let content_height = ui.available_height();
-                            let list_width =
-                                (ui.available_width() * 0.34).clamp(270.0, 350.0);
+                            let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
 
                             ui.allocate_ui_with_layout(
                                 Vec2::new(list_width, content_height),
