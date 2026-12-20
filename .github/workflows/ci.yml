@@ -115,7 +115,7 @@ jobs:
             import -window "$window_id" artifacts/missive-ui.png
 
             # Hover the status dot to reveal the three window controls.
-            xdotool mousemove --sync 1084 119
+            xdotool mousemove --sync 1064 119
             sleep 0.45
             import -window "$window_id" artifacts/missive-controls-hover.png
 
