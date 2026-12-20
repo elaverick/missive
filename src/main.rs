@@ -314,14 +314,15 @@ impl MissiveApp {
                     );
                 }
 
+                // Reserve the controls' hidden footprint between the status
+                // dot and search field.
+                ui.add_space(112.0);
                 ui.add_space(8.0);
 
                 // A compact search affordance grows leftward into a rounded
                 // input. egui's responsive boolean animation uses cubic easing.
                 let (search_anchor, _) =
                     ui.allocate_exact_size(Vec2::new(82.0, 32.0), Sense::hover());
-                let search_probe =
-                    ui.interact(search_anchor, Id::new("search_hover"), Sense::hover());
                 let search_hover_zone = Rect::from_min_max(
                     Pos2::new(search_anchor.right() - 194.0, search_anchor.top()),
                     search_anchor.right_bottom(),
@@ -390,9 +391,6 @@ impl MissiveApp {
                     );
                 }
 
-                // The invisible control buttons occupy this strip when
-                // revealed, so the search field never slides underneath them.
-                ui.add_space(112.0);
                 ui.add_space(18.0);
             });
         });
