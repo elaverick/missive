@@ -291,7 +291,7 @@ impl MissiveApp {
                             Pos2::new(left, rect.bottom()),
                             Pos2::new(rect.right() - 10.0, rect.bottom()),
                         ],
-                        Stroke::new(0.7, Self::line()),
+                        Stroke::new(0.7_f32, Self::line()),
                     );
                     if response.clicked() {
                         self.selected = index;
@@ -306,7 +306,7 @@ impl MissiveApp {
         let email = &EMAILS[self.selected];
         let inner = Frame::new()
             .fill(Color32::from_rgb(255, 254, 248))
-            .stroke(Stroke::new(0.8, Color32::from_rgb(232, 228, 217)))
+            .stroke(Stroke::new(0.8_f32, Color32::from_rgb(232, 228, 217)))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
                 offset: [0, 5],
@@ -346,7 +346,7 @@ impl MissiveApp {
                         Pos2::new(ui.min_rect().left(), divider_y),
                         Pos2::new(ui.min_rect().right(), divider_y),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
                 egui::ScrollArea::vertical()
                     .id_salt("reading_pane")
@@ -415,7 +415,7 @@ impl MissiveApp {
                         Pos2::new(ui.min_rect().left(), ui.cursor().top()),
                         Pos2::new(ui.min_rect().right(), ui.cursor().top()),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
                 ui.horizontal(|ui| {
                     ui.add_space(28.0);
@@ -463,10 +463,10 @@ impl eframe::App for MissiveApp {
                 let app_rect =
                     Rect::from_center_size(available.center(), Vec2::new(app_width, app_height));
 
-                ui.allocate_ui_at_rect(app_rect, |ui| {
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(app_rect), |ui| {
                     Frame::new()
                         .fill(Self::paper())
-                        .stroke(Stroke::new(1.0, Color32::from_rgb(235, 232, 222)))
+                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 232, 222)))
                         .corner_radius(16.0)
                         .shadow(egui::Shadow {
                             offset: [0, 12],
@@ -494,7 +494,7 @@ impl eframe::App for MissiveApp {
                                     Pos2::new(ui.min_rect().left(), ui.cursor().top()),
                                     Pos2::new(ui.min_rect().right(), ui.cursor().top()),
                                 ],
-                                Stroke::new(0.8, Self::line()),
+                                Stroke::new(0.8_f32, Self::line()),
                             );
                             ui.allocate_ui_with_layout(
                                 Vec2::new(ui.available_width(), ui.available_height()),
