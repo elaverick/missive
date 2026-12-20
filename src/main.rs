@@ -2,6 +2,9 @@ use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static DARK_MODE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone)]
 struct Email {
@@ -161,19 +164,39 @@ fn configure_egui_context(ctx: &egui::Context) {
 
 impl MissiveApp {
     fn ink() -> Color32 {
-        Color32::from_rgb(42, 40, 35)
+        if DARK_MODE.load(Ordering::Relaxed) {
+            Color32::from_rgb(229, 226, 216)
+        } else {
+            Color32::from_rgb(42, 40, 35)
+        }
     }
     fn muted() -> Color32 {
-        Color32::from_rgb(119, 116, 107)
+        if DARK_MODE.load(Ordering::Relaxed) {
+            Color32::from_rgb(166, 163, 153)
+        } else {
+            Color32::from_rgb(119, 116, 107)
+        }
     }
     fn faint() -> Color32 {
-        Color32::from_rgb(164, 160, 149)
+        if DARK_MODE.load(Ordering::Relaxed) {
+            Color32::from_rgb(120, 117, 108)
+        } else {
+            Color32::from_rgb(164, 160, 149)
+        }
     }
     fn line() -> Color32 {
-        Color32::from_rgb(226, 222, 211)
+        if DARK_MODE.load(Ordering::Relaxed) {
+            Color32::from_rgb(68, 66, 59)
+        } else {
+            Color32::from_rgb(226, 222, 211)
+        }
     }
     fn paper() -> Color32 {
-        Color32::from_rgb(253, 251, 242)
+        if DARK_MODE.load(Ordering::Relaxed) {
+            Color32::from_rgb(34, 35, 33)
+        } else {
+            Color32::from_rgb(253, 251, 242)
+        }
     }
 
     fn fade_color(color: Color32, y: f32, fade_start: f32, fade_end: f32) -> Color32 {
@@ -998,7 +1021,10 @@ impl MissiveApp {
         ui.add_space(20.0);
         Self::text(ui, "Appearance", Self::serif(16.0), Self::ink());
         ui.add_space(8.0);
-        ui.checkbox(&mut self.dark_mode, "Use dark appearance");
+        let theme_changed = ui.checkbox(&mut self.dark_mode, "Use dark appearance");
+        if theme_changed.changed() {
+            DARK_MODE.store(self.dark_mode, Ordering::Relaxed);
+        }
         Self::text(
             ui,
             "The dark appearance preference is stored locally in this UI preview.",
@@ -1283,8 +1309,12 @@ impl MissiveApp {
         let pane_size = ui.available_size();
         let pane_bounds = ui.available_rect_before_wrap();
         let inner = Frame::new()
-            .fill(Color32::from_rgb(255, 254, 248))
-            .stroke(Stroke::new(0.8, Color32::from_rgb(232, 228, 217)))
+            .fill(if DARK_MODE.load(Ordering::Relaxed) {
+                Color32::from_rgb(43, 44, 41)
+            } else {
+                Color32::from_rgb(255, 254, 248)
+            })
+            .stroke(Stroke::new(0.8, Self::line()))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
                 offset: [0, 8],
@@ -1376,7 +1406,7 @@ impl MissiveApp {
                                         ui,
                                         email.subject,
                                         Self::serif(21.0),
-                                        Color32::from_rgb(26, 25, 22),
+                                        Self::ink(),
                                     );
                                 });
                                 ui.add_space(22.0);
@@ -1393,7 +1423,7 @@ impl MissiveApp {
                                                 ui.label(
                                                     RichText::new(*paragraph)
                                                         .font(Self::serif(13.0))
-                                                        .color(Color32::from_rgb(31, 29, 25))
+                                                        .color(Self::ink())
                                                         .line_height(Some(19.0)),
                                                 );
                                             },
@@ -1528,6 +1558,12 @@ impl eframe::App for MissiveApp {
                 });
             });
 
+        DARK_MODE.store(self.dark_mode, Ordering::Relaxed);
+        ctx.set_visuals(if self.dark_mode {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        });
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
     }
 }
