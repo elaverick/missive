@@ -161,6 +161,7 @@ impl MissiveApp {
         rect: Rect,
         control: WindowControl,
         maximized: bool,
+        reveal: f32,
     ) -> bool {
         let response = ui.interact(
             rect,
@@ -168,13 +169,25 @@ impl MissiveApp {
             Sense::click(),
         );
 
-        if response.hovered() {
+        let reveal = reveal.clamp(0.0, 1.0);
+        let scale = 0.62 + reveal * 0.38;
+        let with_reveal = |color: Color32| {
+            Color32::from_rgba_unmultiplied(
+                color.r(),
+                color.g(),
+                color.b(),
+                (color.a() as f32 * reveal) as u8,
+            )
+        };
+
+        if response.hovered() && reveal > 0.8 {
             let background = if matches!(control, WindowControl::Close) {
                 Color32::from_rgb(190, 72, 61)
             } else {
                 Color32::from_rgb(240, 237, 227)
             };
-            ui.painter().rect_filled(rect, 5.0, background);
+            ui.painter()
+                .rect_filled(rect, 5.0, with_reveal(background));
         }
 
         let foreground = if matches!(control, WindowControl::Close) && response.hovered() {
@@ -184,46 +197,56 @@ impl MissiveApp {
         } else {
             Self::muted()
         };
-        let stroke = Stroke::new(1.6, foreground);
+        let foreground = with_reveal(foreground);
+        let stroke = Stroke::new(1.6 * scale, foreground);
         let center = rect.center();
         let painter = ui.painter();
 
         match control {
             WindowControl::Close => {
+                let arm = 5.5 * scale;
                 painter.line_segment(
-                    [center + Vec2::new(-5.5, -5.5), center + Vec2::new(5.5, 5.5)],
+                    [center + Vec2::new(-arm, -arm), center + Vec2::new(arm, arm)],
                     stroke,
                 );
                 painter.line_segment(
-                    [center + Vec2::new(5.5, -5.5), center + Vec2::new(-5.5, 5.5)],
+                    [center + Vec2::new(arm, -arm), center + Vec2::new(-arm, arm)],
                     stroke,
                 );
             }
             WindowControl::Maximize if maximized => {
-                let back =
-                    Rect::from_center_size(center + Vec2::new(-2.0, -2.0), Vec2::splat(12.0));
-                let front = Rect::from_center_size(center + Vec2::new(2.0, 2.0), Vec2::splat(12.0));
+                let offset = 2.0 * scale;
+                let size = 12.0 * scale;
+                let back = Rect::from_center_size(
+                    center + Vec2::new(-offset, -offset),
+                    Vec2::splat(size),
+                );
+                let front = Rect::from_center_size(
+                    center + Vec2::new(offset, offset),
+                    Vec2::splat(size),
+                );
                 Self::draw_outline(painter, back, stroke);
                 Self::draw_outline(painter, front, stroke);
             }
             WindowControl::Maximize => {
                 Self::draw_outline(
                     painter,
-                    Rect::from_center_size(center, Vec2::splat(14.0)),
+                    Rect::from_center_size(center, Vec2::splat(14.0 * scale)),
                     stroke,
                 );
             }
             WindowControl::Minimize => {
+                let half_width = 6.0 * scale;
                 painter.line_segment(
                     [
-                        Pos2::new(center.x - 6.0, center.y + 5.0),
-                        Pos2::new(center.x + 6.0, center.y + 5.0),
+                        Pos2::new(center.x - half_width, center.y + 5.0 * scale),
+                        Pos2::new(center.x + half_width, center.y + 5.0 * scale),
                     ],
                     stroke,
                 );
             }
         }
-        response.clicked()
+        response.clicked() && reveal >= 0.96
     }
 
     fn draw_outline(painter: &egui::Painter, rect: Rect, stroke: Stroke) {
@@ -273,34 +296,43 @@ impl MissiveApp {
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(32.0);
+                ui.add_space(18.0);
 
-                // Reserve the same footprint in both states. The dot reveals
-                // the controls; the shared hover zone keeps them visible while
-                // the pointer moves from the dot onto a button.
+                // The close control uses the rightmost position, like native
+                // Windows chrome. Maximise and minimise extend to its left.
                 let (dot_slot, _) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
                 let dot_response =
                     ui.interact(dot_slot, Id::new("window_control_reveal"), Sense::hover());
                 let button_size = Vec2::new(28.0, 28.0);
                 let controls_zone = Rect::from_min_max(
-                    Pos2::new(dot_slot.center().x - 92.0, dot_slot.top() - 2.0),
-                    Pos2::new(dot_slot.right() + 2.0, dot_slot.bottom() + 2.0),
+                    Pos2::new(dot_slot.center().x - 78.0, dot_slot.top() - 3.0),
+                    Pos2::new(dot_slot.right() + 3.0, dot_slot.bottom() + 3.0),
                 );
                 let pointer_inside_zone = ctx
                     .pointer_hover_pos()
                     .is_some_and(|position| controls_zone.contains(position));
                 self.window_controls_open =
                     dot_response.hovered() || (self.window_controls_open && pointer_inside_zone);
+                let reveal = ctx.animate_bool_responsive(
+                    Id::new("window_controls_expansion"),
+                    self.window_controls_open,
+                );
 
-                if self.window_controls_open {
-                    let center = dot_slot.center();
-                    let close_rect =
-                        Rect::from_center_size(center + Vec2::new(-18.0, 0.0), button_size);
-                    let maximize_rect =
-                        Rect::from_center_size(center + Vec2::new(-46.0, 0.0), button_size);
-                    let minimize_rect =
-                        Rect::from_center_size(center + Vec2::new(-74.0, 0.0), button_size);
-                    if Self::window_control_button(ui, close_rect, WindowControl::Close, false) {
+                let center = dot_slot.center();
+                let close_rect = Rect::from_center_size(center, button_size);
+                let maximize_rect =
+                    Rect::from_center_size(center + Vec2::new(-28.0, 0.0), button_size);
+                let minimize_rect =
+                    Rect::from_center_size(center + Vec2::new(-56.0, 0.0), button_size);
+
+                if reveal > 0.01 {
+                    if Self::window_control_button(
+                        ui,
+                        close_rect,
+                        WindowControl::Close,
+                        false,
+                        reveal,
+                    ) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
@@ -310,6 +342,7 @@ impl MissiveApp {
                         maximize_rect,
                         WindowControl::Maximize,
                         maximized,
+                        reveal,
                     ) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                     }
@@ -319,20 +352,23 @@ impl MissiveApp {
                         minimize_rect,
                         WindowControl::Minimize,
                         false,
+                        reveal,
                     ) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                     }
-                } else {
+                }
+
+                if reveal < 0.99 {
+                    let dot_alpha = ((1.0 - reveal) * 255.0) as u8;
                     ui.painter().circle_filled(
                         dot_slot.center(),
-                        4.0,
-                        Color32::from_rgb(222, 218, 204),
+                        4.0 * (1.0 - reveal * 0.18),
+                        Color32::from_rgba_unmultiplied(222, 218, 204, dot_alpha),
                     );
                 }
 
-                // Reserve the controls' hidden footprint between the status
-                // dot and search field.
-                ui.add_space(92.0);
+                // Reserve the controls' footprint between the status dot and search.
+                ui.add_space(78.0);
                 ui.add_space(8.0);
 
                 // A compact search affordance grows leftward into a rounded
