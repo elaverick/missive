@@ -1944,9 +1944,11 @@ impl MissiveApp {
                 ui.horizontal(|ui| {
                     ui.add_space(34.0);
                     let body_height = (ui.available_height() - 70.0).max(90.0);
-                    let previous_weak_text_color = ui.visuals().weak_text_color;
-                    ui.visuals_mut().weak_text_color =
+                    let previous_override_text_color = ui.visuals().override_text_color;
+                    let previous_weak_text_alpha = ui.visuals().weak_text_alpha;
+                    ui.visuals_mut().override_text_color =
                         Some(Self::compose_placeholder_color(self.dark_mode));
+                    ui.visuals_mut().weak_text_alpha = 1.0;
                     ui.add_sized(
                         Vec2::new((ui.available_width() - 58.0).max(100.0), body_height),
                         egui::TextEdit::multiline(&mut self.compose_body)
@@ -1956,7 +1958,8 @@ impl MissiveApp {
                             .desired_rows(12)
                             .frame(false),
                     );
-                    ui.visuals_mut().weak_text_color = previous_weak_text_color;
+                    ui.visuals_mut().override_text_color = previous_override_text_color;
+                    ui.visuals_mut().weak_text_alpha = previous_weak_text_alpha;
                 });
                 if let Some(notice) = &self.notice {
                     ui.add_space(8.0);
