@@ -112,11 +112,12 @@ fn decode_html_entity(entity: &str) -> Option<char> {
 }
 
 fn normalize_body_text(source: &str) -> String {
-    let mut output = String::with_capacity(source.len());
+    let line_endings = source.replace("\r\n", "\n").replace('\r', "\n");
+    let mut output = String::with_capacity(line_endings.len());
     let mut pending_newlines = 0usize;
     let mut pending_space = false;
 
-    for character in source.chars() {
+    for character in line_endings.chars() {
         match character {
             '\r' | '\n' => {
                 pending_newlines = (pending_newlines + 1).min(2);
