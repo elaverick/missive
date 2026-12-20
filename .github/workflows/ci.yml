@@ -44,7 +44,7 @@ jobs:
       - name: Commit formatting and lockfile changes
         if: github.event_name != 'pull_request'
         run: |
-          if ! git diff --quiet; then
+          if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add src Cargo.lock
