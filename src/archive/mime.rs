@@ -171,6 +171,16 @@ fn html_to_text(source: &str) -> String {
             break;
         }
 
+        // Doctype declarations and processing instructions are not visible
+        // message content.
+        if remaining.starts_with("<!") || remaining.starts_with("<?") {
+            if let Some(end) = remaining.find('>') {
+                index += end + 1;
+                continue;
+            }
+            break;
+        }
+
         let character = remaining.chars().next().expect("index is within source");
         if character == '<' {
             if let Some(end) = remaining.find('>') {
