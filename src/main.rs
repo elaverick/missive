@@ -562,6 +562,23 @@ mod tests {
     }
 
     #[test]
+    fn egui_can_layout_text_with_the_bundled_serif_font() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(missive_font_definitions());
+
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            let galley = ctx.fonts(|fonts| {
+                fonts.layout_no_wrap(
+                    "Missive font smoke test".to_owned(),
+                    FontId::new(16.0, FontFamily::Name("serif".into())),
+                    Color32::BLACK,
+                )
+            });
+            assert!(galley.size().x > 0.0);
+        });
+    }
+
+    #[test]
     fn sample_inbox_has_content_and_valid_selection() {
         assert!(EMAILS.len() >= 8);
         assert_eq!(EMAILS[0].subject, "notes on silence");
