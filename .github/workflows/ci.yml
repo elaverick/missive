@@ -245,6 +245,14 @@ jobs:
 
               # The compose button must be independently clickable, without
               # triggering the search hover region that expands toward it.
+              # Expand search first; compose must stay hidden while the
+              # search field occupies the same header area.
+              xdotool mousemove --sync 1020 32
+              sleep 0.45
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-search-open.png"
+              xdotool mousemove --sync 700 32
+              sleep 0.45
+
               xdotool mousemove --sync 0 0
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-before-compose.png"
               xdotool mousemove --sync 943 32 click 1
