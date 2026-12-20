@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -57,6 +57,19 @@ jobs:
           name: resolved-cargo-lock-${{ matrix.os }}
           path: Cargo.lock
           retention-days: 7
+
+      - name: Commit resolved Cargo lockfile
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- Cargo.lock; then
+            echo "Cargo.lock is already current."
+            exit 0
+          fi
+          git add Cargo.lock
+          git commit -m "Update Cargo.lock for Microsoft Graph"
+          git push origin HEAD:main
 
   visual-smoke:
     name: Capture desktop UI screenshot
