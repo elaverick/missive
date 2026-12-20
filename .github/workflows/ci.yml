@@ -253,7 +253,7 @@ jobs:
 
               # The date text crop must be pixel-identical with and without
               # the scrollbar, proving that its layout does not jump.
-              date_diff=$(compare -metric AE -crop 58x18+280+108 "$no_bar" "$with_bar" null: 2>&1 || true)
+              date_diff=$(compare -metric AE -crop 78x18+280+108 "$no_bar" "$with_bar" null: 2>&1 || true)
               date_diff_value=${date_diff%% *}
               echo "${appearance} date-label pixel changes: $date_diff_value"
               test "$date_diff_value" -eq 0
