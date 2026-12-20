@@ -36,6 +36,13 @@ enum WindowControl {
     Minimize,
 }
 
+#[derive(Clone)]
+struct LinkedAccount {
+    address: String,
+    label: String,
+    kind: String,
+}
+
 struct MissiveApp {
     selected: usize,
     section: &'static str,
@@ -44,6 +51,34 @@ struct MissiveApp {
     window_controls_open: bool,
     reply: String,
     notice: Option<String>,
+
+    settings_page: &'static str,
+    profile_editing: bool,
+    profile_name: String,
+    profile_email: String,
+    profile_signature: String,
+    profile_status: String,
+    profile_timezone: String,
+    linked_accounts: Vec<LinkedAccount>,
+    default_account: usize,
+    account_dialog_open: bool,
+    editing_account: Option<usize>,
+    account_type: String,
+    account_email: String,
+    account_password: String,
+    incoming_server: String,
+    outgoing_server: String,
+    account_label: String,
+    stillness_frequency: String,
+    notifications_enabled: bool,
+    quiet_hours_enabled: bool,
+    quiet_hours_start: String,
+    quiet_hours_end: String,
+    reading_font: String,
+    reading_size: String,
+    dark_mode: bool,
+    flow_auto_archive: bool,
+    privacy_notice: Option<String>,
 }
 
 impl Default for MissiveApp {
@@ -56,6 +91,45 @@ impl Default for MissiveApp {
             window_controls_open: false,
             reply: String::new(),
             notice: None,
+
+            settings_page: "user",
+            profile_editing: false,
+            profile_name: "Julian Vance".to_string(),
+            profile_email: "j.vance@archival.net".to_string(),
+            profile_signature: "Warmly,\nJulian".to_string(),
+            profile_status: "In the clearing • 09:00 – 17:00".to_string(),
+            profile_timezone: "London, UK • GMT".to_string(),
+            linked_accounts: vec![
+                LinkedAccount {
+                    address: "j.vance@archival.net".to_string(),
+                    label: "personal".to_string(),
+                    kind: "IMAP".to_string(),
+                },
+                LinkedAccount {
+                    address: "j.vance@studio.co".to_string(),
+                    label: "studio".to_string(),
+                    kind: "IMAP".to_string(),
+                },
+            ],
+            default_account: 0,
+            account_dialog_open: false,
+            editing_account: None,
+            account_type: "IMAP".to_string(),
+            account_email: String::new(),
+            account_password: String::new(),
+            incoming_server: String::new(),
+            outgoing_server: String::new(),
+            account_label: String::new(),
+            stillness_frequency: "Every 15 minutes".to_string(),
+            notifications_enabled: true,
+            quiet_hours_enabled: false,
+            quiet_hours_start: "18:00".to_string(),
+            quiet_hours_end: "08:00".to_string(),
+            reading_font: "Serif".to_string(),
+            reading_size: "Default".to_string(),
+            dark_mode: false,
+            flow_auto_archive: false,
+            privacy_notice: None,
         }
     }
 }
@@ -436,6 +510,546 @@ impl MissiveApp {
                 ui.add_space(18.0);
             });
         });
+    }
+
+    fn settings_rule(ui: &mut egui::Ui) {
+        ui.painter().line_segment(
+            [ui.cursor().left_top(), Pos2::new(ui.cursor().right(), ui.cursor().top())],
+            Stroke::new(0.7, Self::line()),
+        );
+    }
+
+    fn settings_heading(ui: &mut egui::Ui, title: &str) {
+        Self::text(ui, title, Self::serif(19.0), Self::ink());
+        ui.add_space(16.0);
+        Self::settings_rule(ui);
+        ui.add_space(14.0);
+    }
+
+    fn settings_nav_button(&mut self, ui: &mut egui::Ui, page: &'static str) {
+        let active = self.settings_page == page;
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(5.0, 28.0), Sense::hover());
+            if active {
+                ui.painter().circle_filled(
+                    Pos2::new(dot_rect.center().x, dot_rect.center().y),
+                    2.0,
+                    Color32::from_rgb(204, 197, 181),
+                );
+            }
+            let response = ui.add_sized(
+                Vec2::new(132.0, 28.0),
+                egui::Button::new(
+                    RichText::new(page)
+                        .font(Self::sans(12.5))
+                        .color(if active { Self::ink() } else { Self::muted() }),
+                )
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::NONE)
+                .corner_radius(3.0),
+            );
+            if response.clicked() {
+                self.settings_page = page;
+                self.privacy_notice = None;
+            }
+        });
+    }
+
+    fn settings_field(
+        ui: &mut egui::Ui,
+        label: &str,
+        value: &mut String,
+        editable: bool,
+        multiline: bool,
+    ) {
+        let row_height = if multiline { 76.0 } else { 44.0 };
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), row_height),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.set_min_height(row_height);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(114.0, row_height),
+                    Layout::left_to_right(Align::Min),
+                    |ui| {
+                        ui.add_space(0.0);
+                        Self::text(ui, label, Self::sans(11.5), Self::muted());
+                    },
+                );
+                if editable {
+                    let width = (ui.available_width() - 4.0).max(120.0);
+                    if multiline {
+                        ui.add_sized(
+                            Vec2::new(width, row_height - 10.0),
+                            egui::TextEdit::multiline(value)
+                                .font(Self::sans(12.5))
+                                .text_color(Self::ink())
+                                .frame(false),
+                        );
+                    } else {
+                        ui.add_sized(
+                            Vec2::new(width, 30.0),
+                            egui::TextEdit::singleline(value)
+                                .font(Self::sans(12.5))
+                                .text_color(Self::ink())
+                                .frame(false),
+                        );
+                    }
+                } else {
+                    Self::text(ui, value, Self::sans(12.5), Self::ink());
+                }
+            },
+        );
+        Self::settings_rule(ui);
+    }
+
+    fn draw_user_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "User Profile");
+        ui.horizontal(|ui| {
+            let (avatar, _) = ui.allocate_exact_size(Vec2::new(42.0, 42.0), Sense::hover());
+            ui.painter().rect_filled(
+                avatar,
+                9.0,
+                Color32::from_rgb(244, 241, 231),
+            );
+            ui.painter().text(
+                avatar.center(),
+                Align2::CENTER_CENTER,
+                self.profile_name
+                    .split_whitespace()
+                    .filter_map(|part| part.chars().next())
+                    .take(2)
+                    .collect::<String>(),
+                Self::sans(16.0),
+                Self::ink(),
+            );
+            ui.add_space(8.0);
+            let _ = Self::action_button(ui, "update photo");
+        });
+        ui.add_space(18.0);
+        Self::settings_rule(ui);
+        Self::settings_field(ui, "display name", &mut self.profile_name, self.profile_editing, false);
+        Self::settings_field(ui, "primary email", &mut self.profile_email, self.profile_editing, false);
+        Self::settings_field(ui, "signature", &mut self.profile_signature, self.profile_editing, true);
+        Self::settings_field(ui, "status", &mut self.profile_status, self.profile_editing, false);
+        Self::settings_field(ui, "timezone", &mut self.profile_timezone, self.profile_editing, false);
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            if Self::action_button(ui, if self.profile_editing { "cancel" } else { "edit profile" }) {
+                self.profile_editing = !self.profile_editing;
+            }
+            if self.profile_editing && Self::action_button(ui, "save changes") {
+                self.profile_editing = false;
+                self.privacy_notice = Some("Profile changes saved locally.".to_string());
+            }
+            if let Some(message) = &self.privacy_notice {
+                ui.add_space(10.0);
+                Self::text(ui, message, Self::sans(11.0), Self::muted());
+            }
+        });
+    }
+
+    fn open_account_dialog(&mut self, editing: Option<usize>) {
+        self.editing_account = editing;
+        if let Some(index) = editing {
+            if let Some(account) = self.linked_accounts.get(index) {
+                self.account_email = account.address.clone();
+                self.account_label = account.label.clone();
+                self.account_type = account.kind.clone();
+            }
+        } else {
+            self.account_type = "IMAP".to_string();
+            self.account_email.clear();
+            self.account_password.clear();
+            self.incoming_server.clear();
+            self.outgoing_server.clear();
+            self.account_label.clear();
+        }
+        self.account_dialog_open = true;
+    }
+
+    fn draw_accounts_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "Accounts");
+        Self::text(ui, "Linked email accounts", Self::sans(11.5), Self::muted());
+        ui.add_space(10.0);
+        for index in 0..self.linked_accounts.len() {
+            let account = self.linked_accounts[index].clone();
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), 44.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    let address = format!("{} — {} ({})", account.address, account.label, account.kind);
+                    Self::text(ui, &address, Self::sans(12.0), Self::ink());
+                    ui.add_space(12.0);
+                    Self::text(ui, "•", Self::sans(10.0), Self::faint());
+                    ui.add_space(8.0);
+                    Self::text(ui, "connected", Self::sans(11.5), Self::muted());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if Self::action_button(ui, "remove") {
+                            self.linked_accounts.remove(index);
+                            if self.default_account >= self.linked_accounts.len() {
+                                self.default_account = self.linked_accounts.len().saturating_sub(1);
+                            }
+                        }
+                        if Self::action_button(ui, "settings") {
+                            self.open_account_dialog(Some(index));
+                        }
+                    });
+                },
+            );
+            Self::settings_rule(ui);
+        }
+
+        ui.add_space(28.0);
+        Self::text(ui, "Default sending identity", Self::sans(11.5), Self::muted());
+        ui.add_space(8.0);
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), 44.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                if self.linked_accounts.is_empty() {
+                    Self::text(ui, "No linked accounts", Self::sans(12.0), Self::muted());
+                } else {
+                    let selected = self.default_account.min(self.linked_accounts.len() - 1);
+                    let label = format!(
+                        "Primary address — {} ({})",
+                        self.linked_accounts[selected].address,
+                        self.linked_accounts[selected].label
+                    );
+                    egui::ComboBox::from_id_salt("default_sending_identity")
+                        .selected_text(label)
+                        .width((ui.available_width() - 12.0).max(180.0))
+                        .show_ui(ui, |ui| {
+                            for (index, account) in self.linked_accounts.iter().enumerate() {
+                                let option = format!("{} ({})", account.address, account.label);
+                                ui.selectable_value(&mut self.default_account, index, option);
+                            }
+                        });
+                }
+            },
+        );
+        Self::settings_rule(ui);
+        ui.add_space(18.0);
+        if Self::action_button(ui, "+ link another account") {
+            self.open_account_dialog(None);
+        }
+
+        if self.account_dialog_open {
+            let mut open = self.account_dialog_open;
+            egui::Window::new("Account")
+                .id(Id::new("account_configuration_dialog"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .fixed_size(Vec2::new(390.0, 430.0))
+                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ui.ctx(), |ui| {
+                    Self::text(
+                        ui,
+                        "Connect and configure an existing mailbox.",
+                        Self::sans(11.5),
+                        Self::muted(),
+                    );
+                    ui.add_space(12.0);
+                    Self::text(ui, "account type", Self::sans(11.0), Self::ink());
+                    egui::ComboBox::from_id_salt("account_type")
+                        .selected_text(&self.account_type)
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.account_type, "IMAP".to_string(), "IMAP");
+                            ui.selectable_value(&mut self.account_type, "POP3".to_string(), "POP3");
+                        });
+                    let input_width = ui.available_width();
+                    for (label, value, hint, password) in [
+                        ("email address", &mut self.account_email, "address@domain.com", false),
+                        ("password", &mut self.account_password, "app password", true),
+                        ("incoming server (imap)", &mut self.incoming_server, "imap.domain.com", false),
+                        ("outgoing server (smtp)", &mut self.outgoing_server, "smtp.domain.com", false),
+                        ("account label", &mut self.account_label, "e.g., archival, journal", false),
+                    ] {
+                        ui.add_space(8.0);
+                        Self::text(ui, label, Self::sans(11.0), Self::ink());
+                        let mut edit = egui::TextEdit::singleline(value).hint_text(hint);
+                        if password {
+                            edit = edit.password(true);
+                        }
+                        ui.add_sized(Vec2::new(input_width, 28.0), edit);
+                    }
+                    ui.add_space(12.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if Self::action_button(ui, "save") {
+                            let address = self.account_email.trim().to_string();
+                            if !address.is_empty() {
+                                let account = LinkedAccount {
+                                    address,
+                                    label: if self.account_label.trim().is_empty() {
+                                        "mailbox".to_string()
+                                    } else {
+                                        self.account_label.trim().to_string()
+                                    },
+                                    kind: self.account_type.clone(),
+                                };
+                                if let Some(index) = self.editing_account {
+                                    if index < self.linked_accounts.len() {
+                                        self.linked_accounts[index] = account;
+                                    }
+                                } else {
+                                    self.linked_accounts.push(account);
+                                    self.default_account = self.linked_accounts.len() - 1;
+                                }
+                                self.account_dialog_open = false;
+                            }
+                        }
+                        if Self::action_button(ui, "cancel") {
+                            self.account_dialog_open = false;
+                        }
+                    });
+                });
+            self.account_dialog_open = open && self.account_dialog_open;
+        }
+    }
+
+    fn draw_stillness_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "Stillness");
+        Self::text(
+            ui,
+            "Choose when Missive checks for new messages and how it lets you know.",
+            Self::sans(12.5),
+            Self::muted(),
+        );
+        ui.add_space(28.0);
+
+        Self::text(ui, "Checking for new mail", Self::serif(16.0), Self::ink());
+        ui.add_space(8.0);
+        Self::text(
+            ui,
+            "How often should Missive look for new messages?",
+            Self::sans(11.5),
+            Self::muted(),
+        );
+        ui.add_space(8.0);
+        egui::ComboBox::from_id_salt("mail_check_frequency")
+            .selected_text(&self.stillness_frequency)
+            .width(250.0)
+            .show_ui(ui, |ui| {
+                for frequency in ["Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Manually"] {
+                    ui.selectable_value(&mut self.stillness_frequency, frequency.to_string(), frequency);
+                }
+            });
+        ui.add_space(28.0);
+        Self::settings_rule(ui);
+        ui.add_space(20.0);
+
+        Self::text(ui, "Notifications", Self::serif(16.0), Self::ink());
+        ui.add_space(10.0);
+        ui.checkbox(&mut self.notifications_enabled, "Notify me when new mail arrives");
+        ui.add_space(6.0);
+        ui.checkbox(&mut self.quiet_hours_enabled, "Keep notifications quiet during certain hours");
+        if self.quiet_hours_enabled {
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                Self::text(ui, "From", Self::sans(11.5), Self::muted());
+                ui.add_sized(Vec2::new(90.0, 28.0), egui::TextEdit::singleline(&mut self.quiet_hours_start));
+                ui.add_space(12.0);
+                Self::text(ui, "until", Self::sans(11.5), Self::muted());
+                ui.add_sized(Vec2::new(90.0, 28.0), egui::TextEdit::singleline(&mut self.quiet_hours_end));
+            });
+        }
+        ui.add_space(24.0);
+        Self::settings_rule(ui);
+        ui.add_space(12.0);
+        Self::text(
+            ui,
+            "These preferences will control background checks and notifications when an email account is connected.",
+            Self::sans(11.0),
+            Self::faint(),
+        );
+    }
+
+    fn draw_reading_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "Reading & Type");
+        Self::text(
+            ui,
+            "Shape the reading experience to suit your eyes and your pace.",
+            Self::sans(12.5),
+            Self::muted(),
+        );
+        ui.add_space(28.0);
+
+        Self::text(ui, "Typography", Self::serif(16.0), Self::ink());
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            Self::text(ui, "Reading font", Self::sans(11.5), Self::muted());
+            ui.add_space(26.0);
+            egui::ComboBox::from_id_salt("reading_font")
+                .selected_text(&self.reading_font)
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for font in ["Serif", "Sans serif", "System"] {
+                        ui.selectable_value(&mut self.reading_font, font.to_string(), font);
+                    }
+                });
+        });
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            Self::text(ui, "Text size", Self::sans(11.5), Self::muted());
+            ui.add_space(39.0);
+            egui::ComboBox::from_id_salt("reading_size")
+                .selected_text(&self.reading_size)
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for size in ["Small", "Default", "Large", "Extra large"] {
+                        ui.selectable_value(&mut self.reading_size, size.to_string(), size);
+                    }
+                });
+        });
+        ui.add_space(28.0);
+        Self::settings_rule(ui);
+        ui.add_space(20.0);
+        Self::text(ui, "Appearance", Self::serif(16.0), Self::ink());
+        ui.add_space(8.0);
+        ui.checkbox(&mut self.dark_mode, "Use dark appearance");
+        Self::text(
+            ui,
+            "The dark appearance preference is stored locally in this UI preview.",
+            Self::sans(11.0),
+            Self::faint(),
+        );
+        ui.add_space(24.0);
+        Self::settings_rule(ui);
+        ui.add_space(16.0);
+        Self::text(ui, "Reading preview", Self::sans(11.5), Self::muted());
+        ui.add_space(8.0);
+        ui.label(
+            RichText::new("A quieter way to read.")
+                .font(if self.reading_font == "Serif" { Self::serif(21.0) } else { Self::sans(21.0) })
+                .color(Self::ink()),
+        );
+        Self::text(
+            ui,
+            "A little space around each thought makes room for the message itself.",
+            Self::sans(12.0),
+            Self::muted(),
+        );
+    }
+
+    fn draw_placeholder_settings(&mut self, ui: &mut egui::Ui, title: &str, description: &str) {
+        Self::settings_heading(ui, title);
+        Self::text(ui, description, Self::sans(12.5), Self::muted());
+        ui.add_space(28.0);
+        Self::text(ui, "More options will appear here.", Self::serif(16.0), Self::ink());
+        ui.add_space(8.0);
+        Self::text(
+            ui,
+            "This space is reserved for the preferences that shape this part of Missive.",
+            Self::sans(11.5),
+            Self::faint(),
+        );
+    }
+
+    fn draw_flow_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "Flow & Archive");
+        Self::text(
+            ui,
+            "Decide what happens to messages as your inbox settles into order.",
+            Self::sans(12.5),
+            Self::muted(),
+        );
+        ui.add_space(28.0);
+        Self::text(ui, "Inbox flow", Self::serif(16.0), Self::ink());
+        ui.add_space(8.0);
+        ui.checkbox(&mut self.flow_auto_archive, "Archive messages after they are marked as read");
+        Self::text(
+            ui,
+            "More archive rules and retention options will be available here.",
+            Self::sans(11.0),
+            Self::faint(),
+        );
+    }
+
+    fn draw_privacy_settings(&mut self, ui: &mut egui::Ui) {
+        Self::settings_heading(ui, "Data & Privacy");
+        Self::text(
+            ui,
+            "Your correspondence belongs to you. These controls will make data handling visible and deliberate.",
+            Self::sans(12.5),
+            Self::muted(),
+        );
+        ui.add_space(28.0);
+        Self::text(ui, "Your data", Self::serif(16.0), Self::ink());
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if Self::action_button(ui, "export settings") {
+                self.privacy_notice = Some("Settings export will be available with local storage.".to_string());
+            }
+            if Self::action_button(ui, "view local data") {
+                self.privacy_notice = Some("No account data is stored by this interface preview.".to_string());
+            }
+        });
+        if let Some(message) = &self.privacy_notice {
+            ui.add_space(12.0);
+            Self::text(ui, message, Self::sans(11.5), Self::muted());
+        }
+        ui.add_space(22.0);
+        Self::settings_rule(ui);
+        ui.add_space(12.0);
+        Self::text(
+            ui,
+            "Account credentials and message content are not connected or persisted in this UI-only build.",
+            Self::sans(11.0),
+            Self::faint(),
+        );
+    }
+
+    fn draw_settings(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let available = ui.available_size();
+        ui.allocate_ui_with_layout(
+            available,
+            Layout::left_to_right(Align::Min),
+            |ui| {
+                let sidebar_width = 170.0;
+                ui.allocate_ui_with_layout(
+                    Vec2::new(sidebar_width, available.y),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.add_space(26.0);
+                        for page in ["user", "accounts", "stillness", "reading & type", "flow & archive", "data & privacy"] {
+                            self.settings_nav_button(ui, page);
+                            ui.add_space(8.0);
+                        }
+                    },
+                );
+                let divider_x = ui.cursor().left();
+                ui.painter().line_segment(
+                    [Pos2::new(divider_x, ui.min_rect().top()), Pos2::new(divider_x, ui.min_rect().bottom())],
+                    Stroke::new(0.8, Self::line()),
+                );
+                ui.add_space(54.0);
+                let content_width = (ui.available_width() - 60.0).max(250.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(content_width, available.y),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.add_space(34.0);
+                        match self.settings_page {
+                            "user" => self.draw_user_settings(ui),
+                            "accounts" => self.draw_accounts_settings(ui),
+                            "stillness" => self.draw_stillness_settings(ui),
+                            "reading & type" => self.draw_reading_settings(ui),
+                            "flow & archive" => self.draw_flow_settings(ui),
+                            "data & privacy" => self.draw_privacy_settings(ui),
+                            _ => self.draw_user_settings(ui),
+                        }
+                    },
+                );
+            },
+        );
+        if self.account_dialog_open {
+            // The accounts page owns the modal; redraw the small dialog when
+            // the user switches away before closing it.
+            let _ = ctx;
+        }
     }
 
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
