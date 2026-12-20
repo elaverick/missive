@@ -165,6 +165,53 @@ fn raw_mime_ingestion_extracts_participants_body_and_binary_attachments() {
 }
 
 #[test]
+fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state() {
+    let root = temporary_root();
+    let mut archive = Archive::open_in_memory(root.join("blobs")).unwrap();
+    let mut message = crate::archive::samples::sample_messages().remove(0);
+    let message_id = message.message_id.clone();
+
+    message.raw_mime = format!(
+        concat!(
+            "From: Jane Example <jane@example.test>\\r\\n",
+            "To: Julian Vance <julian@example.test>\\r\\n",
+            "Subject: HTML notification\\r\\n",
+            "Message-ID: {}\\r\\n",
+            "Date: Sun, 20 Dec 2026 10:00:00 +0000\\r\\n",
+            "Content-Type: text/plain; charset=UTF-8\\r\\n",
+            "\\r\\n",
+            "<html><head><style>body{{margin:0;padding:0}}</style></head>",
+            "<body><p>Welcome to Missive.</p><p>A quiet inbox.</p></body></html>"
+        ),
+        message_id
+    )
+    .into_bytes();
+    message.body_text = "body{margin:0;padding:0} Welcome to Missive. A quiet inbox.".into();
+    message.preview = "body{margin:0;padding:0} Welcome to Missive.".into();
+    message.unread = true;
+
+    archive.ingest(&message).unwrap();
+    assert!(archive.list_messages().unwrap()[0].preview.contains("margin"));
+
+    assert_eq!(archive.reparse_stored_mime_messages().unwrap(), 1);
+
+    let refreshed = archive.list_messages().unwrap();
+    assert_eq!(refreshed.len(), 1);
+    assert_eq!(refreshed[0].body_text, "Welcome to Missive.\\n\\nA quiet inbox.");
+    assert_eq!(refreshed[0].preview, "Welcome to Missive. A quiet inbox.");
+    assert!(refreshed[0].unread);
+
+    let inbox_labels: i64 = archive.connection.query_row(
+        "SELECT count(*) FROM labels WHERE kind='folder' AND value='inbox'",
+        [],
+        |row| row.get(0),
+    ).unwrap();
+    assert_eq!(inbox_labels, 1);
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn thread_key_uses_the_oldest_references_identifier() {
     let refs = vec!["<root@example.test>".into(), "<parent@example.test>".into()];
     assert_eq!(compute_thread_key("<reply@example.test>", Some("<parent@example.test>"), &refs), "<root@example.test>");
