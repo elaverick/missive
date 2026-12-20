@@ -7,22 +7,69 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  verify:
-    name: Format, test and build
+  format:
+    name: Format Rust sources
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install system libraries
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Apply formatting on branch pushes
+        if: github.event_name != 'pull_request'
+        run: cargo fmt --all
+
+      - name: Check formatting on pull requests
+        if: github.event_name == 'pull_request'
+        run: cargo fmt --all -- --check
+
+      - name: Generate dependency lockfile
+        if: github.event_name != 'pull_request'
+        run: cargo generate-lockfile
+
+      - name: Commit formatting and lockfile changes
+        if: github.event_name != 'pull_request'
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src Cargo.lock
+            git commit -m "chore: format sources and lock dependencies"
+            git push
+          fi
+
+  verify:
+    name: Test and build (${{ matrix.os }})
+    needs: format
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref }}
+
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxkbcommon-x11-dev libgl1-mesa-dev
@@ -34,19 +81,6 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
-
-      - name: Format Rust sources
-        run: cargo fmt --all
-
-      - name: Commit formatter changes
-        run: |
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add src
-            git commit -m "style: apply rustfmt"
-            git push
-          fi
 
       - name: Check formatting
         run: cargo fmt --all -- --check
