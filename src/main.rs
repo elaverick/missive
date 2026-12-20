@@ -1446,7 +1446,9 @@ impl MissiveApp {
                                                     RichText::new(*paragraph)
                                                         .font(reading_body_font.clone())
                                                         .color(Self::ink())
-                                                        .line_height(Some(reading_body_size * 1.46)),
+                                                        .line_height(Some(
+                                                            reading_body_size * 1.46,
+                                                        )),
                                                 );
                                             },
                                         );
