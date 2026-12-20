@@ -173,13 +173,13 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
 
     message.raw_mime = format!(
         concat!(
-            "From: Jane Example <jane@example.test>\\r\\n",
-            "To: Julian Vance <julian@example.test>\\r\\n",
-            "Subject: HTML notification\\r\\n",
-            "Message-ID: {}\\r\\n",
-            "Date: Sun, 20 Dec 2026 10:00:00 +0000\\r\\n",
-            "Content-Type: text/plain; charset=UTF-8\\r\\n",
-            "\\r\\n",
+            "From: Jane Example <jane@example.test>\r\n",
+            "To: Julian Vance <julian@example.test>\r\n",
+            "Subject: HTML notification\r\n",
+            "Message-ID: {}\r\n",
+            "Date: Sun, 20 Dec 2026 10:00:00 +0000\r\n",
+            "Content-Type: text/plain; charset=UTF-8\r\n",
+            "\r\n",
             "<html><head><style>body{{margin:0;padding:0}}</style></head>",
             "<body><p>Welcome to Missive.</p><p>A quiet inbox.</p></body></html>"
         ),
@@ -197,7 +197,7 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
 
     let refreshed = archive.list_messages().unwrap();
     assert_eq!(refreshed.len(), 1);
-    assert_eq!(refreshed[0].body_text, "Welcome to Missive.\\n\\nA quiet inbox.");
+    assert_eq!(refreshed[0].body_text, "Welcome to Missive.\n\nA quiet inbox.");
     assert_eq!(refreshed[0].preview, "Welcome to Missive. A quiet inbox.");
     assert!(refreshed[0].unread);
 
