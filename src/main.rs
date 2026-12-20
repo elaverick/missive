@@ -18,6 +18,8 @@ struct Email {
     unread: bool,
 }
 
+const TOP_NAV_SECTIONS: [&str; 5] = ["inbox", "drafts", "archive", "sent", "settings"];
+
 const EMAILS: &[Email] = &[
     Email { sender: "john benson", subject: "notes on silence", preview: "the quiet hour is beginning, a slow pause in the routine...", date: "14 nov", address: "j.benson@archival.co", time: "14 Nov, 08:42", body: &["We should consider the space between thoughts. The interface we inhabit ought to reflect this quietude—undisturbed by notifications, unrestrained by urgency.", "I have compiled the initial notes on environmental silence and minimal digital workspaces. Let us discuss how to cultivate this stillness.", "Warmly,\nJohn"], unread: true },
     Email { sender: "clara vance", subject: "the landscape project", preview: "attached are the preliminary site studies and sketches...", date: "12 nov", address: "clara@fieldwork.studio", time: "12 Nov, 16:18", body: &["I've attached the preliminary site studies and a first set of sketches for the landscape project.", "The eastern approach feels especially promising. There is a nice balance between the existing trees and the open space.", "Best,\nClara"], unread: true },
@@ -50,8 +52,13 @@ struct MissiveApp {
     selected: usize,
     section: &'static str,
     search_open: bool,
+    search_hover_open: bool,
     search: String,
     window_controls_open: bool,
+    compose_open: bool,
+    compose_to: String,
+    compose_subject: String,
+    compose_body: String,
     reply: String,
     notice: Option<String>,
 
@@ -94,8 +101,13 @@ impl Default for MissiveApp {
                 "inbox"
             },
             search_open: false,
+            search_hover_open: false,
             search: String::new(),
             window_controls_open: false,
+            compose_open: false,
+            compose_to: String::new(),
+            compose_subject: String::new(),
+            compose_body: String::new(),
             reply: String::new(),
             notice: None,
 
@@ -209,6 +221,10 @@ impl MissiveApp {
             color.b(),
             (color.a() as f32 * opacity) as u8,
         )
+    }
+
+    fn compose_button_visible(section: &str, search_expanded: bool) -> bool {
+        section != "settings" && !search_expanded
     }
 
     fn message_hover_color(dark_mode: bool, y: f32, fade_start: f32, fade_end: f32) -> Color32 {
@@ -376,7 +392,7 @@ impl MissiveApp {
             ui.add_space(30.0);
 
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                for section in ["inbox", "drafts", "archive", "sent", "notes", "settings"] {
+                for section in TOP_NAV_SECTIONS {
                     let selected = self.section == section;
                     let response = ui.add_sized(
                         Vec2::new(52.0, 36.0),
@@ -391,6 +407,9 @@ impl MissiveApp {
                     );
                     if response.clicked() {
                         self.section = section;
+                        if section == "settings" {
+                            self.compose_open = false;
+                        }
                     }
                     if selected {
                         ui.painter().circle_filled(
@@ -486,10 +505,18 @@ impl MissiveApp {
                     Pos2::new(search_anchor.right() - 194.0, search_anchor.top()),
                     search_anchor.right_bottom(),
                 );
-                let pointer_over_search = ctx
-                    .pointer_hover_pos()
-                    .is_some_and(|position| search_hover_zone.contains(position));
+                let compose_hover_exclusion = Rect::from_min_max(
+                    Pos2::new(search_anchor.left() - 14.0 - 82.0, search_anchor.top()),
+                    Pos2::new(search_anchor.left() - 14.0, search_anchor.bottom()),
+                );
+                let pointer_over_search = ctx.pointer_hover_pos().is_some_and(|position| {
+                    search_hover_zone.contains(position)
+                        && (!compose_hover_exclusion.contains(position)
+                            || self.search_hover_open
+                            || self.search_open)
+                });
                 let search_target = pointer_over_search || self.search_open;
+                self.search_hover_open = !self.search_open && pointer_over_search;
                 let expansion = ui
                     .ctx()
                     .animate_bool_responsive(Id::new("search_expansion"), search_target);
@@ -543,6 +570,28 @@ impl MissiveApp {
                         Self::sans(11.5),
                         Self::muted(),
                     );
+                }
+
+                if Self::compose_button_visible(self.section, search_target) {
+                    ui.add_space(14.0);
+                    let compose = ui.add_sized(
+                        Vec2::new(82.0, 32.0),
+                        egui::Button::new(
+                            RichText::new("+  compose")
+                                .font(Self::sans(11.5))
+                                .color(Self::muted()),
+                        )
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(3.0),
+                    );
+                    if compose.clicked() {
+                        self.compose_to.clear();
+                        self.compose_subject.clear();
+                        self.compose_body.clear();
+                        self.compose_open = true;
+                        self.notice = None;
+                    }
                 }
 
                 ui.add_space(18.0);
@@ -1599,6 +1648,144 @@ impl MissiveApp {
             });
         });
     }
+
+    fn draw_compose_pane(&mut self, ui: &mut egui::Ui) {
+        let pane_size = ui.available_size();
+        let pane_bounds = ui.available_rect_before_wrap();
+        let inner = Frame::new()
+            .fill(if DARK_MODE.load(Ordering::Relaxed) {
+                Color32::from_rgb(43, 44, 41)
+            } else {
+                Color32::from_rgb(255, 254, 248)
+            })
+            .stroke(Stroke::new(0.8, Self::line()))
+            .corner_radius(12.0)
+            .shadow(egui::Shadow {
+                offset: [0, 8],
+                blur: 30,
+                spread: 1,
+                color: Color32::from_rgba_unmultiplied(66, 59, 43, 42),
+            })
+            .inner_margin(Margin::ZERO);
+
+        inner.show(ui, |ui| {
+            ui.set_min_size(pane_size);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                let toolbar_height = 50.0;
+                let toolbar = ui.allocate_ui_with_layout(
+                    Vec2::new(pane_size.x, toolbar_height),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add_space(22.0);
+                        let mut action = None;
+                        for label in ["discard", "save draft", "send"] {
+                            if Self::action_button(ui, label) {
+                                action = Some(label);
+                            }
+                        }
+                        action
+                    },
+                );
+                let toolbar_y = toolbar.response.rect.bottom();
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(pane_bounds.left(), toolbar_y),
+                        Pos2::new(pane_bounds.right(), toolbar_y),
+                    ],
+                    Stroke::new(0.8, Self::line()),
+                );
+
+                match toolbar.inner {
+                    Some("discard") => {
+                        self.compose_open = false;
+                        self.compose_to.clear();
+                        self.compose_subject.clear();
+                        self.compose_body.clear();
+                        self.notice = None;
+                    }
+                    Some("save draft") => {
+                        self.notice = Some(
+                            "Draft retained in this preview; mail storage is not connected."
+                                .to_string(),
+                        );
+                    }
+                    Some("send") => {
+                        self.notice =
+                            Some("Sending will be available when mail is connected.".to_string());
+                    }
+                    _ => {}
+                }
+
+                ui.add_space(24.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(34.0);
+                    Self::text(ui, "to", Self::sans(11.5), Self::muted());
+                    ui.add_space(30.0);
+                    ui.add_sized(
+                        Vec2::new((ui.available_width() - 82.0).max(100.0), 30.0),
+                        egui::TextEdit::singleline(&mut self.compose_to)
+                            .font(Self::sans(12.5))
+                            .text_color(Self::ink())
+                            .hint_text("recipient@example.com")
+                            .frame(false),
+                    );
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(34.0);
+                    Self::text(ui, "subject", Self::sans(11.5), Self::muted());
+                    ui.add_space(8.0);
+                    ui.add_sized(
+                        Vec2::new((ui.available_width() - 82.0).max(100.0), 30.0),
+                        egui::TextEdit::singleline(&mut self.compose_subject)
+                            .font(Self::sans(12.5))
+                            .text_color(Self::ink())
+                            .hint_text("subject")
+                            .frame(false),
+                    );
+                });
+
+                ui.add_space(12.0);
+                let rule_y = ui.cursor().top();
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(pane_bounds.left(), rule_y),
+                        Pos2::new(pane_bounds.right(), rule_y),
+                    ],
+                    Stroke::new(0.8, Self::line()),
+                );
+                ui.add_space(18.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(34.0);
+                    let body_height = (ui.available_height() - 70.0).max(90.0);
+                    ui.add_sized(
+                        Vec2::new((ui.available_width() - 58.0).max(100.0), body_height),
+                        egui::TextEdit::multiline(&mut self.compose_body)
+                            .font(Self::serif(13.0))
+                            .text_color(Self::ink())
+                            .hint_text("write something...")
+                            .desired_rows(12)
+                            .frame(false),
+                    );
+                });
+                if let Some(notice) = &self.notice {
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(34.0);
+                        Self::text(ui, notice, Self::sans(10.5), Self::muted());
+                    });
+                }
+            });
+            ui.painter().line_segment(
+                [
+                    Pos2::new(pane_bounds.left(), pane_bounds.bottom() - 1.0),
+                    Pos2::new(pane_bounds.right(), pane_bounds.bottom() - 1.0),
+                ],
+                Stroke::new(0.8, Self::line()),
+            );
+        });
+    }
+
 }
 
 impl eframe::App for MissiveApp {
@@ -1659,7 +1846,13 @@ impl eframe::App for MissiveApp {
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(reading_width, content_height),
                                     Layout::top_down(Align::Min),
-                                    |ui| self.draw_reading_pane(ui),
+                                    |ui| {
+                                        if self.compose_open {
+                                            self.draw_compose_pane(ui);
+                                        } else {
+                                            self.draw_reading_pane(ui);
+                                        }
+                                    },
                                 );
                                 ui.add_space(42.0);
                             },
@@ -1745,6 +1938,22 @@ mod tests {
         assert!(middle > lower);
         assert!(lower > bottom);
         assert!(bottom >= 100);
+    }
+
+    #[test]
+    fn top_navigation_no_longer_contains_notes() {
+        assert_eq!(TOP_NAV_SECTIONS, ["inbox", "drafts", "archive", "sent", "settings"]);
+        assert!(!TOP_NAV_SECTIONS.contains(&"notes"));
+    }
+
+    #[test]
+    fn compose_button_is_hidden_on_settings_and_during_search() {
+        assert!(!MissiveApp::compose_button_visible("settings", false));
+        assert!(!MissiveApp::compose_button_visible("inbox", true));
+        assert!(MissiveApp::compose_button_visible("inbox", false));
+        assert!(MissiveApp::compose_button_visible("drafts", false));
+        assert!(MissiveApp::compose_button_visible("archive", false));
+        assert!(MissiveApp::compose_button_visible("sent", false));
     }
 
     #[test]
