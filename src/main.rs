@@ -2,9 +2,23 @@ use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 static DARK_MODE: AtomicBool = AtomicBool::new(false);
+static COMPOSE_PLACEHOLDER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+const COMPOSE_PLACEHOLDERS: [&str; 9] = [
+    "put it into words...",
+    "gather your thoughts...",
+    "take a moment...",
+    "leave it on the page...",
+    "set it down here...",
+    "say it plainly...",
+    "when you are ready...",
+    "a quiet place to begin...",
+    "write it as it comes...",
+];
 
 #[derive(Clone)]
 struct Email {
@@ -52,10 +66,10 @@ struct MissiveApp {
     selected: usize,
     section: &'static str,
     search_open: bool,
-    search_hover_open: bool,
     search: String,
     window_controls_open: bool,
     compose_open: bool,
+    compose_placeholder: &'static str,
     compose_to: String,
     compose_cc_visible: bool,
     compose_bcc_visible: bool,
@@ -105,10 +119,10 @@ impl Default for MissiveApp {
                 "inbox"
             },
             search_open: false,
-            search_hover_open: false,
             search: String::new(),
             window_controls_open: false,
             compose_open: false,
+            compose_placeholder: COMPOSE_PLACEHOLDERS[0],
             compose_to: String::new(),
             compose_cc_visible: false,
             compose_bcc_visible: false,
@@ -233,6 +247,42 @@ impl MissiveApp {
 
     fn compose_button_visible(section: &str, search_expanded: bool) -> bool {
         section != "settings" && !search_expanded
+    }
+
+    fn pointer_over_search(
+        pointer: Option<Pos2>,
+        search_hover_zone: Rect,
+        compose_rect: Option<Rect>,
+    ) -> bool {
+        pointer.is_some_and(|position| {
+            search_hover_zone.contains(position)
+                && !compose_rect.is_some_and(|rect| rect.contains(position))
+        })
+    }
+
+    fn compose_placeholder_index(entropy: u64) -> usize {
+        let mut value = entropy.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((value ^ (value >> 31)) % COMPOSE_PLACEHOLDERS.len() as u64) as usize
+    }
+
+    fn random_compose_placeholder() -> &'static str {
+        let time_entropy = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        let sequence = COMPOSE_PLACEHOLDER_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let entropy = time_entropy ^ sequence.wrapping_mul(0xD6E8_FEB8_6659_FD93);
+        COMPOSE_PLACEHOLDERS[Self::compose_placeholder_index(entropy)]
+    }
+
+    fn compose_placeholder_color(dark_mode: bool) -> Color32 {
+        if dark_mode {
+            Color32::from_rgb(157, 148, 129)
+        } else {
+            Color32::from_rgb(183, 170, 147)
+        }
     }
 
     fn next_compose_recipient_visibility(
@@ -533,18 +583,25 @@ impl MissiveApp {
                     Pos2::new(search_anchor.right() - 194.0, search_anchor.top()),
                     search_anchor.right_bottom(),
                 );
-                let compose_hover_exclusion = Rect::from_min_max(
-                    Pos2::new(search_anchor.left() - 14.0 - 82.0, search_anchor.top()),
-                    Pos2::new(search_anchor.left() - 14.0, search_anchor.bottom()),
-                );
-                let pointer_over_search = ctx.pointer_hover_pos().is_some_and(|position| {
-                    search_hover_zone.contains(position)
-                        && (!compose_hover_exclusion.contains(position)
-                            || self.search_hover_open
-                            || self.search_open)
+                let compose_hover_exclusion = (self.section != "settings").then(|| {
+                    Rect::from_min_max(
+                        Pos2::new(search_anchor.left() - 14.0 - 82.0, search_anchor.top()),
+                        Pos2::new(search_anchor.left() - 14.0, search_anchor.bottom()),
+                    )
                 });
-                let search_target = pointer_over_search || self.search_open;
-                self.search_hover_open = !self.search_open && pointer_over_search;
+                let pointer_position = ctx.pointer_hover_pos();
+                let pointer_over_compose = pointer_position.is_some_and(|position| {
+                    compose_hover_exclusion.is_some_and(|rect| rect.contains(position))
+                });
+                let pointer_over_search = Self::pointer_over_search(
+                    pointer_position,
+                    search_hover_zone,
+                    compose_hover_exclusion,
+                );
+                // Compose wins when the pointer enters its own hit area, even
+                // if the search field was previously focused.
+                let search_target =
+                    pointer_over_search || (self.search_open && !pointer_over_compose);
                 let expansion = ui
                     .ctx()
                     .animate_bool_responsive(Id::new("search_expansion"), search_target);
@@ -589,7 +646,7 @@ impl MissiveApp {
                             .hint_text("search")
                             .frame(false),
                     );
-                    self.search_open = edit.has_focus();
+                    self.search_open = edit.has_focus() && !pointer_over_compose;
                 } else {
                     ui.painter().text(
                         Pos2::new(search_rect.left() + 31.0, search_rect.center().y),
@@ -629,6 +686,7 @@ impl MissiveApp {
                         },
                     );
                     if compose.clicked() {
+                        self.compose_placeholder = Self::random_compose_placeholder();
                         self.compose_to.clear();
                         self.compose_cc.clear();
                         self.compose_bcc.clear();
@@ -1886,15 +1944,19 @@ impl MissiveApp {
                 ui.horizontal(|ui| {
                     ui.add_space(34.0);
                     let body_height = (ui.available_height() - 70.0).max(90.0);
+                    let previous_weak_text_color = ui.visuals().weak_text_color;
+                    ui.visuals_mut().weak_text_color =
+                        Some(Self::compose_placeholder_color(self.dark_mode));
                     ui.add_sized(
                         Vec2::new((ui.available_width() - 58.0).max(100.0), body_height),
                         egui::TextEdit::multiline(&mut self.compose_body)
                             .font(Self::serif(13.0))
                             .text_color(Self::ink())
-                            .hint_text("write something...")
+                            .hint_text(self.compose_placeholder)
                             .desired_rows(12)
                             .frame(false),
                     );
+                    ui.visuals_mut().weak_text_color = previous_weak_text_color;
                 });
                 if let Some(notice) = &self.notice {
                     ui.add_space(8.0);
@@ -2084,6 +2146,47 @@ mod tests {
         assert!(MissiveApp::compose_button_visible("drafts", false));
         assert!(MissiveApp::compose_button_visible("archive", false));
         assert!(MissiveApp::compose_button_visible("sent", false));
+    }
+
+    #[test]
+    fn search_hover_target_excludes_the_compose_button_hit_area() {
+        let search_zone =
+            Rect::from_min_size(Pos2::new(800.0, 10.0), Vec2::new(194.0, 32.0));
+        let compose_rect =
+            Rect::from_min_size(Pos2::new(830.0, 10.0), Vec2::new(82.0, 32.0));
+
+        assert!(MissiveApp::pointer_over_search(
+            Some(Pos2::new(810.0, 26.0)),
+            search_zone,
+            Some(compose_rect),
+        ));
+        assert!(!MissiveApp::pointer_over_search(
+            Some(Pos2::new(850.0, 26.0)),
+            search_zone,
+            Some(compose_rect),
+        ));
+    }
+
+    #[test]
+    fn compose_placeholder_options_are_curated_and_indexed_safely() {
+        assert_eq!(COMPOSE_PLACEHOLDERS.len(), 9);
+        for entropy in 0..10_000 {
+            let index = MissiveApp::compose_placeholder_index(entropy);
+            assert!(index < COMPOSE_PLACEHOLDERS.len());
+            assert!(!COMPOSE_PLACEHOLDERS[index].is_empty());
+        }
+    }
+
+    #[test]
+    fn compose_placeholder_colours_are_warm_and_theme_appropriate() {
+        assert_eq!(
+            MissiveApp::compose_placeholder_color(false),
+            Color32::from_rgb(183, 170, 147)
+        );
+        assert_eq!(
+            MissiveApp::compose_placeholder_color(true),
+            Color32::from_rgb(157, 148, 129)
+        );
     }
 
     #[test]
