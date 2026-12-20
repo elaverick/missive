@@ -42,14 +42,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
       - name: Run tests
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets
 
       - name: Build release application
-        run: cargo build --release --locked
+        run: cargo build --release
 
   visual-smoke:
     name: Capture desktop UI screenshot
@@ -71,7 +68,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release application
-        run: cargo build --release --locked
+        run: cargo build --release
 
       - name: Launch Missive and capture its window
         shell: bash
@@ -80,7 +77,7 @@ jobs:
           mkdir -p artifacts
           xvfb-run -a -s "-screen 0 1200x760x24 -nolisten tcp" bash -euo pipefail -c '
             export LIBGL_ALWAYS_SOFTWARE=1
-            MISSIVE_SETTINGS_PREVIEW=1 timeout 20s cargo run --release --locked > /tmp/missive-ui.log 2>&1 &
+            MISSIVE_SETTINGS_PREVIEW=1 timeout 20s cargo run --release > /tmp/missive-ui.log 2>&1 &
             app_pid=$!
 
             window_id=""

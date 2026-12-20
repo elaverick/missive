@@ -1,3 +1,6 @@
+mod archive;
+
+use archive::{Archive, MessageRecord, SearchQuery};
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
@@ -22,31 +25,35 @@ const COMPOSE_PLACEHOLDERS: [&str; 9] = [
 
 #[derive(Clone)]
 struct Email {
-    sender: &'static str,
-    subject: &'static str,
-    preview: &'static str,
-    date: &'static str,
-    address: &'static str,
-    time: &'static str,
-    body: &'static [&'static str],
+    sender: String,
+    subject: String,
+    preview: String,
+    date: String,
+    address: String,
+    time: String,
+    body: Vec<String>,
     unread: bool,
+    message_id: String,
 }
 
+impl From<MessageRecord> for Email {
+    fn from(message: MessageRecord) -> Self {
+        Self {
+            sender: message.sender_name.to_lowercase(),
+            subject: message.subject,
+            preview: message.preview,
+            date: message.display_date,
+            address: message.sender_address,
+            time: message.display_time,
+            body: message.body_text.split("\n\n").map(str::to_string).collect(),
+            unread: message.unread,
+            message_id: message.message_id,
+        }
+    }
+}
 const TOP_NAV_SECTIONS: [&str; 5] = ["inbox", "drafts", "archive", "sent", "settings"];
 
-const EMAILS: &[Email] = &[
-    Email { sender: "john benson", subject: "notes on silence", preview: "the quiet hour is beginning, a slow pause in the routine...", date: "14 nov", address: "j.benson@archival.co", time: "14 Nov, 08:42", body: &["We should consider the space between thoughts. The interface we inhabit ought to reflect this quietude—undisturbed by notifications, unrestrained by urgency.", "I have compiled the initial notes on environmental silence and minimal digital workspaces. Let us discuss how to cultivate this stillness.", "Warmly,\nJohn"], unread: true },
-    Email { sender: "clara vance", subject: "the landscape project", preview: "attached are the preliminary site studies and sketches...", date: "12 nov", address: "clara@fieldwork.studio", time: "12 Nov, 16:18", body: &["I've attached the preliminary site studies and a first set of sketches for the landscape project.", "The eastern approach feels especially promising. There is a nice balance between the existing trees and the open space.", "Best,\nClara"], unread: true },
-    Email { sender: "arthur pendleton", subject: "archival correspondence", preview: "reviewing the early transcriptions from the archive...", date: "11 nov", address: "arthur@pendleton.org", time: "11 Nov, 11:05", body: &["I've been reviewing the early transcriptions from the archive. A few of the letters offer a rather different account of the original project.", "I'll send across my annotations once I've checked the remaining references.", "Regards,\nArthur"], unread: true },
-    Email { sender: "elena rostova", subject: "morning light", preview: "some notes on the natural illumination of the workspace...", date: "09 nov", address: "elena@atelier.example", time: "09 Nov, 09:30", body: &["Some notes on the natural illumination of the workspace.", "The morning light changes the room entirely. I'd like to preserve that softness in the next set of material studies.", "Elena"], unread: true },
-    Email { sender: "liam asher", subject: "tactile prototypes", preview: "initial material studies of the linen-textured cover...", date: "08 nov", address: "liam@objects.example", time: "08 Nov, 14:22", body: &["The initial material studies of the linen-textured cover are ready.", "I've kept the palette restrained and focused on the feel of the surface rather than introducing additional detailing.", "Liam"], unread: true },
-    Email { sender: "hannah choi", subject: "field recordings", preview: "audio drafts from the coastal clearing...", date: "07 nov", address: "hannah@fieldnotes.example", time: "07 Nov, 10:14", body: &["The audio drafts from the coastal clearing are ready for a first listen.", "There is a beautiful stretch of almost complete stillness in the middle. I think it belongs in the final edit.", "All the best,\nHannah"], unread: true },
-    Email { sender: "marcus voas", subject: "reading room schedule", preview: "reserving the north alcove for the winter term...", date: "05 nov", address: "m.voas@readingroom.example", time: "05 Nov, 08:51", body: &["I'm reserving the north alcove for the winter term.", "The room is available on the dates we discussed. Let me know if you would like me to hold the adjoining table as well.", "Marcus"], unread: true },
-    Email { sender: "sophia lind", subject: "typography review", preview: "notes on the restrained serif specimen...", date: "03 nov", address: "sophia@type.example", time: "03 Nov, 13:07", body: &["A few notes on the restrained serif specimen. The proportions are working beautifully.", "Sophia"], unread: false },
-    Email { sender: "thomas keller", subject: "archival paper inquiry", preview: "a short update from the paper conservator...", date: "01 nov", address: "thomas@paper.example", time: "01 Nov, 09:12", body: &["A short update from the paper conservator. The samples should be with you shortly.", "Thomas"], unread: false },
-    Email { sender: "mira solberg", subject: "studio visit", preview: "looking forward to seeing the finished space...", date: "29 oct", address: "mira@studio.example", time: "29 Oct, 15:42", body: &["Looking forward to seeing the finished space next week.", "Mira"], unread: false },
-    Email { sender: "the archive", subject: "monthly collection notes", preview: "this month's additions to the reference collection...", date: "27 oct", address: "notes@archive.example", time: "27 Oct, 08:16", body: &["This month's additions to the reference collection are now catalogued.", "The Archive"], unread: false },
-];
+
 
 #[derive(Clone, Copy)]
 enum WindowControl {
@@ -64,6 +71,9 @@ struct LinkedAccount {
 
 struct MissiveApp {
     selected: usize,
+    archive: Option<Archive>,
+    emails: Vec<Email>,
+    last_search: String,
     section: &'static str,
     search_open: bool,
     search: String,
@@ -111,7 +121,26 @@ struct MissiveApp {
 
 impl Default for MissiveApp {
     fn default() -> Self {
+        let mut archive = None;
+        let mut emails = Vec::new();
+        let mut archive_notice = None;
+        match Archive::open_default() {
+            Ok(mut store) => {
+                if let Err(error) = store.seed_if_empty() {
+                    archive_notice = Some(format!("The local archive could not be seeded: {error}"));
+                }
+                match store.list_messages() {
+                    Ok(messages) => emails = messages.into_iter().map(Email::from).collect(),
+                    Err(error) => archive_notice = Some(format!("The local archive could not be read: {error}")),
+                }
+                archive = Some(store);
+            }
+            Err(error) => archive_notice = Some(format!("The local archive could not be opened: {error}")),
+        }
         Self {
+            archive,
+            emails,
+            last_search: String::new(),
             selected: 0,
             section: if std::env::var_os("MISSIVE_SETTINGS_PREVIEW").is_some() {
                 "settings"
@@ -131,7 +160,7 @@ impl Default for MissiveApp {
             compose_subject: String::new(),
             compose_body: String::new(),
             reply: String::new(),
-            notice: None,
+            notice: archive_notice,
 
             settings_page: "user",
             profile_editing: false,
@@ -1403,6 +1432,61 @@ impl MissiveApp {
         }
     }
 
+    fn refresh_emails(&mut self) {
+        if self.search == self.last_search {
+            return;
+        }
+        let result = if let Some(archive) = &self.archive {
+            if self.search.trim().is_empty() {
+                archive.list_messages()
+            } else {
+                archive.search(&SearchQuery::parse(&self.search))
+            }
+        } else {
+            self.emails.clear();
+            self.last_search = self.search.clone();
+            return;
+        };
+        match result {
+            Ok(messages) => {
+                self.emails = messages.into_iter().map(Email::from).collect();
+                self.selected = self.selected.min(self.emails.len().saturating_sub(1));
+            }
+            Err(error) => {
+                self.notice = Some(format!("Search could not be completed: {error}"));
+            }
+        }
+        self.last_search = self.search.clone();
+    }
+
+    fn draw_empty_reading_pane(&self, ui: &mut egui::Ui) {
+        let available = ui.available_size();
+        Frame::new()
+            .fill(if DARK_MODE.load(Ordering::Relaxed) {
+                Color32::from_rgb(43, 44, 41)
+            } else {
+                Color32::from_rgb(255, 254, 248)
+            })
+            .stroke(Stroke::new(0.8, Self::line()))
+            .corner_radius(12.0)
+            .show(ui, |ui| {
+                ui.set_min_size(available);
+                ui.vertical_centered(|ui| {
+                    ui.add_space((available.y * 0.34).max(36.0));
+                    Self::text(ui, "a little room to breathe", Self::serif(19.0), Self::muted());
+                    ui.add_space(10.0);
+                    let message = if let Some(notice) = &self.notice {
+                        notice.as_str()
+                    } else if self.search.trim().is_empty() {
+                        "There are no messages in this view."
+                    } else {
+                        "No messages found. Try another search."
+                    };
+                    Self::text(ui, message, Self::sans(11.5), Self::faint());
+                });
+            });
+    }
+
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
         // The parent layout reserves a permanent scrollbar gutter to the right
         // of the message content. Keep the solid scrollbar allocated whenever
@@ -1430,22 +1514,15 @@ impl MissiveApp {
             widget.fg_stroke.color = handle_color;
         }
         ui.set_width(ui.available_width());
-        let query = self.search.to_lowercase();
         let scrollbar_visibility = egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded;
+        let mut mark_read = None;
         egui::ScrollArea::vertical()
             .id_salt("message_list")
             .scroll_bar_visibility(scrollbar_visibility)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(6.0);
-                for (index, email) in EMAILS.iter().enumerate() {
-                    if !query.is_empty()
-                        && !format!("{} {} {}", email.sender, email.subject, email.preview)
-                            .to_lowercase()
-                            .contains(&query)
-                    {
-                        continue;
-                    }
+                for (index, email) in self.emails.iter().enumerate() {
                     let selected = self.selected == index;
                     let (rect, response) = ui
                         .allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::click());
@@ -1486,7 +1563,7 @@ impl MissiveApp {
                     ui.painter().text(
                         Pos2::new(left, top),
                         Align2::LEFT_TOP,
-                        email.sender,
+                        email.sender.as_str(),
                         Self::sans(11.5),
                         Self::fade_color(
                             if selected { Self::ink() } else { Self::muted() },
@@ -1499,7 +1576,7 @@ impl MissiveApp {
                         // Keep metadata clear of the inset scrollbar gutter.
                         Pos2::new(rect.right() - 3.0, top + 1.0),
                         Align2::RIGHT_TOP,
-                        email.date,
+                        email.date.as_str(),
                         Self::sans(11.0),
                         Self::fade_color(Self::muted(), top + 1.0, fade_start, fade_end),
                     );
@@ -1518,14 +1595,14 @@ impl MissiveApp {
                     ui.painter().text(
                         Pos2::new(left, top + 17.0),
                         Align2::LEFT_TOP,
-                        email.subject,
+                        email.subject.as_str(),
                         Self::sans(13.0),
                         Self::fade_color(Self::ink(), top + 17.0, fade_start, fade_end),
                     );
                     ui.painter().text(
                         Pos2::new(left, top + 36.0),
                         Align2::LEFT_TOP,
-                        email.preview,
+                        email.preview.as_str(),
                         Self::sans(11.2),
                         Self::fade_color(Self::muted(), top + 36.0, fade_start, fade_end),
                     );
@@ -1541,15 +1618,30 @@ impl MissiveApp {
                     );
                     if response.clicked() {
                         self.selected = index;
+                        mark_read = Some(email.message_id.clone());
                         self.reply.clear();
                         self.notice = None;
                     }
                 }
             });
+        if let Some(message_id) = mark_read {
+            if let Some(archive) = self.archive.as_mut() {
+                if let Err(error) = archive.mark_read(&message_id) {
+                    self.notice = Some(format!("Message state could not be saved: {error}"));
+                }
+            }
+            if let Some(email) = self.emails.get_mut(self.selected) {
+                email.unread = false;
+            }
+        }
     }
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
-        let email = &EMAILS[self.selected];
+        if self.emails.is_empty() {
+            self.draw_empty_reading_pane(ui);
+            return;
+        }
+        let email = &self.emails[self.selected.min(self.emails.len() - 1)];
         let reading_body_size = match self.reading_size.as_str() {
             "Small" => 12.0,
             "Large" => 15.0,
@@ -1643,7 +1735,7 @@ impl MissiveApp {
                                     ui.add_space(34.0);
                                     Self::text(
                                         ui,
-                                        Self::sender_display_name(email.sender).as_str(),
+                                        Self::sender_display_name(email.sender.as_str()).as_str(),
                                         Self::sans(13.0),
                                         Self::ink(),
                                     );
@@ -1657,20 +1749,20 @@ impl MissiveApp {
                                 });
                                 ui.horizontal(|ui| {
                                     ui.add_space(34.0);
-                                    Self::text(ui, email.time, Self::sans(11.5), Self::muted());
+                                    Self::text(ui, email.time.as_str(), Self::sans(11.5), Self::muted());
                                 });
                                 ui.add_space(14.0);
                                 ui.horizontal(|ui| {
                                     ui.add_space(34.0);
                                     Self::text(
                                         ui,
-                                        email.subject,
+                                        email.subject.as_str(),
                                         reading_subject_font.clone(),
                                         Self::ink(),
                                     );
                                 });
                                 ui.add_space(22.0);
-                                for paragraph in email.body {
+                                for paragraph in &email.body {
                                     ui.horizontal_top(|ui| {
                                         ui.add_space(34.0);
                                         ui.allocate_ui_with_layout(
@@ -1681,7 +1773,7 @@ impl MissiveApp {
                                             Layout::top_down(Align::Min),
                                             |ui| {
                                                 ui.label(
-                                                    RichText::new(*paragraph)
+                                                    RichText::new(paragraph.as_str())
                                                         .font(reading_body_font.clone())
                                                         .color(Self::ink())
                                                         .line_height(Some(
@@ -2016,6 +2108,7 @@ impl eframe::App for MissiveApp {
                         [header_rect.left_bottom(), header_rect.right_bottom()],
                         Stroke::new(0.8, Self::line()),
                     );
+                    self.refresh_emails();
 
                     if self.section == "settings" {
                         self.draw_settings(ctx, ui);
@@ -2242,18 +2335,19 @@ mod tests {
 
     #[test]
     fn sample_inbox_has_content_and_valid_selection() {
-        assert!(EMAILS.len() >= 8);
-        assert_eq!(EMAILS[0].subject, "notes on silence");
-        assert_eq!(EMAILS[0].sender, "john benson");
-        assert!(!EMAILS.iter().any(|email| email.subject.is_empty()));
+        let messages = archive::samples::sample_messages();
+        assert!(messages.len() >= 8);
+        assert_eq!(messages[0].subject, "notes on silence");
+        assert_eq!(messages[0].participants[0].address, "j.benson@archival.co");
+        assert!(!messages.iter().any(|message| message.subject.is_empty()));
     }
 
     #[test]
     fn sample_messages_have_sender_and_body() {
-        for email in EMAILS {
-            assert!(!email.sender.trim().is_empty());
-            assert!(!email.address.trim().is_empty());
-            assert!(!email.body.is_empty());
+        for message in archive::samples::sample_messages() {
+            assert!(!message.participants[0].address.trim().is_empty());
+            assert!(!message.body_text.trim().is_empty());
+            assert!(!message.raw_mime.is_empty());
         }
     }
 }
