@@ -456,10 +456,7 @@ impl MissiveApp {
                         Align2::LEFT_TOP,
                         email.sender,
                         Self::sans(11.5),
-                        Self::faded(
-                            if selected { Self::ink() } else { Self::muted() },
-                            fade,
-                        ),
+                        Self::faded(if selected { Self::ink() } else { Self::muted() }, fade),
                     );
                     ui.painter().text(
                         Pos2::new(rect.right() - 3.0, top + 1.0),
@@ -503,7 +500,6 @@ impl MissiveApp {
                     }
                 }
             });
-
     }
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
