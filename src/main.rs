@@ -594,43 +594,56 @@ impl MissiveApp {
         multiline: bool,
     ) {
         let row_height = if multiline { 76.0 } else { 44.0 };
-        ui.allocate_ui_with_layout(
-            Vec2::new(ui.available_width(), row_height),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_min_height(row_height);
-                ui.allocate_ui_with_layout(
-                    Vec2::new(114.0, row_height),
-                    Layout::left_to_right(Align::Min),
-                    |ui| {
-                        ui.add_space(0.0);
-                        Self::text(ui, label, Self::sans(11.5), Self::muted());
-                    },
-                );
-                if editable {
-                    let width = (ui.available_width() - 4.0).max(120.0);
-                    if multiline {
-                        ui.add_sized(
-                            Vec2::new(width, row_height - 10.0),
-                            egui::TextEdit::multiline(value)
-                                .font(Self::sans(12.5))
-                                .text_color(Self::ink())
-                                .frame(false),
-                        );
-                    } else {
-                        ui.add_sized(
-                            Vec2::new(width, 30.0),
-                            egui::TextEdit::singleline(value)
-                                .font(Self::sans(12.5))
-                                .text_color(Self::ink())
-                                .frame(false),
-                        );
-                    }
-                } else {
-                    Self::text(ui, value, Self::sans(12.5), Self::ink());
-                }
-            },
+        let (row, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), row_height), Sense::hover());
+        let value_x = row.left() + 114.0;
+
+        ui.painter().text(
+            Pos2::new(row.left(), row.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            Self::sans(11.5),
+            Self::muted(),
         );
+
+        if editable {
+            let editor_rect = if multiline {
+                Rect::from_min_max(
+                    Pos2::new(value_x, row.top() + 5.0),
+                    Pos2::new(row.right(), row.bottom() - 5.0),
+                )
+            } else {
+                Rect::from_min_max(
+                    Pos2::new(value_x, row.center().y - 15.0),
+                    Pos2::new(row.right(), row.center().y + 15.0),
+                )
+            };
+            if multiline {
+                ui.put(
+                    editor_rect,
+                    egui::TextEdit::multiline(value)
+                        .font(Self::sans(12.5))
+                        .text_color(Self::ink())
+                        .frame(false),
+                );
+            } else {
+                ui.put(
+                    editor_rect,
+                    egui::TextEdit::singleline(value)
+                        .font(Self::sans(12.5))
+                        .text_color(Self::ink())
+                        .frame(false),
+                );
+            }
+        } else {
+            ui.painter().text(
+                Pos2::new(value_x, row.top() + if multiline { 7.0 } else { row.center().y }),
+                if multiline { Align2::LEFT_TOP } else { Align2::LEFT_CENTER },
+                value,
+                Self::sans(12.5),
+                Self::ink(),
+            );
+        }
         Self::settings_rule(ui);
     }
 
@@ -787,15 +800,13 @@ impl MissiveApp {
                         self.linked_accounts[selected].address,
                         self.linked_accounts[selected].label
                     );
-                    egui::ComboBox::from_id_salt("default_sending_identity")
-                        .selected_text(label)
-                        .width((ui.available_width() - 12.0).max(180.0))
-                        .show_ui(ui, |ui| {
-                            for (index, account) in self.linked_accounts.iter().enumerate() {
-                                let option = format!("{} ({})", account.address, account.label);
-                                ui.selectable_value(&mut self.default_account, index, option);
-                            }
-                        });
+                    Self::text(ui, &label, Self::sans(12.0), Self::ink());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if Self::action_button(ui, "change") {
+                            self.default_account =
+                                (self.default_account + 1) % self.linked_accounts.len();
+                        }
+                    });
                 }
             },
         );
