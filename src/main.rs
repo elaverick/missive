@@ -57,6 +57,10 @@ struct MissiveApp {
     window_controls_open: bool,
     compose_open: bool,
     compose_to: String,
+    compose_cc_visible: bool,
+    compose_bcc_visible: bool,
+    compose_cc: String,
+    compose_bcc: String,
     compose_subject: String,
     compose_body: String,
     reply: String,
@@ -106,6 +110,10 @@ impl Default for MissiveApp {
             window_controls_open: false,
             compose_open: false,
             compose_to: String::new(),
+            compose_cc_visible: false,
+            compose_bcc_visible: false,
+            compose_cc: String::new(),
+            compose_bcc: String::new(),
             compose_subject: String::new(),
             compose_body: String::new(),
             reply: String::new(),
@@ -225,6 +233,26 @@ impl MissiveApp {
 
     fn compose_button_visible(section: &str, search_expanded: bool) -> bool {
         section != "settings" && !search_expanded
+    }
+
+    fn next_compose_recipient_visibility(
+        cc_visible: bool,
+        bcc_visible: bool,
+        double_clicked_row: &str,
+    ) -> (bool, bool) {
+        match double_clicked_row {
+            "to" => (true, bcc_visible),
+            "cc" if cc_visible => (cc_visible, true),
+            _ => (cc_visible, bcc_visible),
+        }
+    }
+
+    fn compose_button_hover_fill(dark_mode: bool) {
+        if dark_mode {
+            Color32::from_rgb(53, 54, 50)
+        } else {
+            Color32::from_rgb(244, 241, 231)
+        }
     }
 
     fn message_hover_color(dark_mode: bool, y: f32, fade_start: f32, fade_end: f32) -> Color32 {
@@ -574,19 +602,34 @@ impl MissiveApp {
 
                 if Self::compose_button_visible(self.section, search_target) {
                     ui.add_space(14.0);
-                    let compose = ui.add_sized(
-                        Vec2::new(82.0, 32.0),
-                        egui::Button::new(
-                            RichText::new("+  compose")
-                                .font(Self::sans(11.5))
-                                .color(Self::muted()),
-                        )
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .corner_radius(3.0),
+                    let (compose_rect, compose) =
+                        ui.allocate_exact_size(Vec2::new(82.0, 32.0), Sense::click());
+                    if compose.hovered() {
+                        ui.painter().rect_filled(
+                            compose_rect.shrink2(Vec2::new(1.0, 1.0)),
+                            6.0,
+                            Self::compose_button_hover_fill(self.dark_mode),
+                        );
+                        ui.painter().rect_stroke(
+                            compose_rect.shrink2(Vec2::new(1.0, 1.0)),
+                            6.0,
+                            Stroke::new(0.6, Self::line()),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    ui.painter().text(
+                        compose_rect.center(),
+                        Align2::CENTER_CENTER,
+                        "+  compose",
+                        Self::sans(11.5),
+                        if compose.hovered() { Self::ink() } else { Self::muted() },
                     );
                     if compose.clicked() {
                         self.compose_to.clear();
+                        self.compose_cc.clear();
+                        self.compose_bcc.clear();
+                        self.compose_cc_visible = false;
+                        self.compose_bcc_visible = false;
                         self.compose_subject.clear();
                         self.compose_body.clear();
                         self.compose_open = true;
@@ -1678,11 +1721,22 @@ impl MissiveApp {
                     |ui| {
                         ui.add_space(22.0);
                         let mut action = None;
-                        for label in ["discard", "save draft", "send"] {
-                            if Self::action_button(ui, label) {
-                                action = Some(label);
-                            }
+                        if Self::action_button(ui, "send") {
+                            action = Some("send");
                         }
+                        ui.with_layout(
+                            Layout::right_to_left(Align::Center),
+                            |ui| {
+                                ui.add_space(22.0);
+                                if Self::action_button(ui, "discard") {
+                                    action = Some("discard");
+                                }
+                                ui.add_space(10.0);
+                                if Self::action_button(ui, "save draft") {
+                                    action = Some("save draft");
+                                }
+                            },
+                        );
                         action
                     },
                 );
@@ -1699,6 +1753,10 @@ impl MissiveApp {
                     Some("discard") => {
                         self.compose_open = false;
                         self.compose_to.clear();
+                        self.compose_cc.clear();
+                        self.compose_bcc.clear();
+                        self.compose_cc_visible = false;
+                        self.compose_bcc_visible = false;
                         self.compose_subject.clear();
                         self.compose_body.clear();
                         self.notice = None;
@@ -1717,11 +1775,18 @@ impl MissiveApp {
                 }
 
                 ui.add_space(24.0);
-                ui.horizontal(|ui| {
+                let to_row = ui.horizontal(|ui| {
                     ui.add_space(34.0);
-                    Self::text(ui, "to", Self::sans(11.5), Self::muted());
+                    let label = ui.add(
+                        egui::Label::new(
+                            RichText::new("to")
+                                .font(Self::sans(11.5))
+                                .color(Self::muted()),
+                        )
+                        .sense(Sense::click()),
+                    );
                     ui.add_space(30.0);
-                    ui.add_sized(
+                    let editor = ui.add_sized(
                         Vec2::new((ui.available_width() - 82.0).max(100.0), 30.0),
                         egui::TextEdit::singleline(&mut self.compose_to)
                             .font(Self::sans(12.5))
@@ -1729,7 +1794,69 @@ impl MissiveApp {
                             .hint_text("recipient@example.com")
                             .frame(false),
                     );
+                    (label, editor)
                 });
+                if to_row.inner.0.double_clicked() || to_row.inner.1.double_clicked() {
+                    let visibility = Self::next_compose_recipient_visibility(
+                        self.compose_cc_visible,
+                        self.compose_bcc_visible,
+                        "to",
+                    );
+                    self.compose_cc_visible = visibility.0;
+                    self.compose_bcc_visible = visibility.1;
+                }
+
+                if self.compose_cc_visible {
+                    ui.add_space(6.0);
+                    let cc_row = ui.horizontal(|ui| {
+                        ui.add_space(34.0);
+                        let label = ui.add(
+                            egui::Label::new(
+                                RichText::new("cc")
+                                    .font(Self::sans(11.5))
+                                    .color(Self::muted()),
+                            )
+                            .sense(Sense::click()),
+                        );
+                        ui.add_space(30.0);
+                        let editor = ui.add_sized(
+                            Vec2::new((ui.available_width() - 82.0).max(100.0), 30.0),
+                            egui::TextEdit::singleline(&mut self.compose_cc)
+                                .font(Self::sans(12.5))
+                                .text_color(Self::ink())
+                                .hint_text("carbon copy")
+                                .frame(false),
+                        );
+                        (label, editor)
+                    });
+                    if cc_row.inner.0.double_clicked() || cc_row.inner.1.double_clicked() {
+                        let visibility = Self::next_compose_recipient_visibility(
+                            self.compose_cc_visible,
+                            self.compose_bcc_visible,
+                            "cc",
+                        );
+                        self.compose_cc_visible = visibility.0;
+                        self.compose_bcc_visible = visibility.1;
+                    }
+                }
+
+                if self.compose_bcc_visible {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space(34.0);
+                        Self::text(ui, "bcc", Self::sans(11.5), Self::muted());
+                        ui.add_space(30.0);
+                        ui.add_sized(
+                            Vec2::new((ui.available_width() - 82.0).max(100.0), 30.0),
+                            egui::TextEdit::singleline(&mut self.compose_bcc)
+                                .font(Self::sans(12.5))
+                                .text_color(Self::ink())
+                                .hint_text("blind carbon copy")
+                                .frame(false),
+                        );
+                    });
+                }
+
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(34.0);
@@ -1956,6 +2083,39 @@ mod tests {
         assert!(MissiveApp::compose_button_visible("drafts", false));
         assert!(MissiveApp::compose_button_visible("archive", false));
         assert!(MissiveApp::compose_button_visible("sent", false));
+    }
+
+    #[test]
+    fn compose_toolbar_hover_is_visible_in_both_appearances() {
+        assert_eq!(
+            MissiveApp::compose_button_hover_fill(false),
+            Color32::from_rgb(244, 241, 231)
+        );
+        assert_eq!(
+            MissiveApp::compose_button_hover_fill(true),
+            Color32::from_rgb(53, 54, 50)
+        );
+    }
+
+    #[test]
+    fn double_clicking_to_then_cc_reveals_cc_and_bcc_in_order() {
+        let after_to = MissiveApp::next_compose_recipient_visibility(false, false, "to");
+        assert_eq!(after_to, (true, false));
+
+        let after_cc = MissiveApp::next_compose_recipient_visibility(
+            after_to.0,
+            after_to.1,
+            "cc",
+        );
+        assert_eq!(after_cc, (true, true));
+    }
+
+    #[test]
+    fn double_clicking_cc_without_cc_visible_does_not_reveal_bcc() {
+        assert_eq!(
+            MissiveApp::next_compose_recipient_visibility(false, false, "cc"),
+            (false, false)
+        );
     }
 
     #[test]
