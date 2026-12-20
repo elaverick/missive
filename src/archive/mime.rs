@@ -73,18 +73,183 @@ fn collect_mime_parts(
     Ok(())
 }
 
-fn html_to_text(source: &str) -> String {
-    let mut output = String::with_capacity(source.len());
-    let mut inside_tag = false;
-    for character in source.chars() {
-        match character {
-            '<' => { inside_tag = true; output.push(' '); }
-            '>' => inside_tag = false,
-            _ if !inside_tag => output.push(character),
-            _ => {}
+fn looks_like_html(source: &str) -> bool {
+    let lower = source.to_ascii_lowercase();
+    [
+        "<!doctype html", "<html", "<head", "<body", "<div", "<table",
+        "<style", "<script", "<meta", "<span", "<br", "<p>", "<p ",
+        "<section", "<article",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+}
+
+fn decode_html_entity(entity: &str) -> Option<char> {
+    match entity {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" | "#39" => Some('\''),
+        "nbsp" => Some(' '),
+        "copy" => Some('©'),
+        "reg" => Some('®'),
+        "ndash" => Some('–'),
+        "mdash" => Some('—'),
+        "hellip" => Some('…'),
+        "bull" => Some('•'),
+        "middot" => Some('·'),
+        _ => {
+            if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+            } else if let Some(decimal) = entity.strip_prefix('#') {
+                decimal.parse::<u32>().ok().and_then(char::from_u32)
+            } else {
+                None
+            }
         }
     }
-    output.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn normalize_body_text(source: &str) -> String {
+    let mut output = String::with_capacity(source.len());
+    let mut pending_newlines = 0usize;
+    let mut pending_space = false;
+
+    for character in source.chars() {
+        match character {
+            '\r' | '\n' => {
+                pending_newlines = (pending_newlines + 1).min(2);
+                pending_space = false;
+            }
+            value if value.is_whitespace() => pending_space = true,
+            value => {
+                if pending_newlines > 0 {
+                    if !output.is_empty() {
+                        output.push('\n');
+                        if pending_newlines > 1 {
+                            output.push('\n');
+                        }
+                    }
+                } else if pending_space && !output.is_empty() {
+                    output.push(' ');
+                }
+                output.push(value);
+                pending_newlines = 0;
+                pending_space = false;
+            }
+        }
+    }
+
+    output.trim().to_string()
+}
+
+fn html_to_text(source: &str) -> String {
+    let lower = source.to_ascii_lowercase();
+    let mut output = String::with_capacity(source.len());
+    let mut index = 0usize;
+    let mut skipped_tag: Option<String> = None;
+
+    while index < source.len() {
+        if let Some(tag) = skipped_tag.as_deref() {
+            let closing = format!("</{tag}");
+            if let Some(offset) = lower[index..].find(&closing) {
+                index += offset;
+                skipped_tag = None;
+            } else {
+                break;
+            }
+        }
+
+        let remaining = &source[index..];
+        if remaining.starts_with("<!--") {
+            if let Some(end) = remaining.find("-->") {
+                index += end + 3;
+                continue;
+            }
+            break;
+        }
+
+        let character = remaining.chars().next().expect("index is within source");
+        if character == '<' {
+            if let Some(end) = remaining.find('>') {
+                let contents = remaining[1..end].trim();
+                let closing = contents.starts_with('/');
+                let tag_name = contents
+                    .trim_start_matches('/')
+                    .trim_start()
+                    .chars()
+                    .take_while(|value| value.is_ascii_alphanumeric())
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+
+                if tag_name.is_empty() {
+                    output.push('<');
+                    index += 1;
+                    continue;
+                }
+
+                if !closing
+                    && ["head", "style", "script", "noscript", "template", "svg"]
+                        .contains(&tag_name.as_str())
+                {
+                    skipped_tag = Some(tag_name);
+                    index += end + 1;
+                    continue;
+                }
+
+                if tag_name == "br" || tag_name == "hr" {
+                    output.push('\n');
+                } else if ["p", "div", "section", "article", "header", "footer",
+                    "main", "li", "ul", "ol", "tr", "table", "blockquote",
+                    "h1", "h2", "h3", "h4", "h5", "h6"]
+                    .contains(&tag_name.as_str())
+                {
+                    if !output.is_empty() && !output.ends_with('\n') {
+                        output.push('\n');
+                        if closing {
+                            output.push('\n');
+                        }
+                    }
+                } else if tag_name == "td" || tag_name == "th" {
+                    output.push(' ');
+                }
+
+                index += end + 1;
+                continue;
+            }
+            output.push('<');
+            index += 1;
+            continue;
+        }
+
+        if character == '&' {
+            if let Some(end) = remaining.find(';') {
+                if end <= 12 {
+                    if let Some(decoded) = decode_html_entity(&remaining[1..end]) {
+                        output.push(decoded);
+                        index += end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        output.push(character);
+        index += character.len_utf8();
+    }
+
+    normalize_body_text(&output)
+}
+
+fn make_preview(body_text: &str) -> String {
+    let single_line = body_text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let preview = single_line.chars().take(96).collect::<String>();
+    if single_line.chars().count() > 96 {
+        format!("{preview}…")
+    } else {
+        preview
+    }
 }
 
 fn display_date_time(timestamp: i64) -> (String, String) {
@@ -167,14 +332,20 @@ pub(crate) fn parse_message(
     let body_text = if plain_text.is_empty() {
         html_text.iter().map(|html| html_to_text(html)).collect::<Vec<_>>().join("\n\n")
     } else {
-        plain_text.join("\n\n")
+        plain_text
+            .iter()
+            .map(|plain| {
+                if looks_like_html(plain) {
+                    html_to_text(plain)
+                } else {
+                    normalize_body_text(plain)
+                }
+            })
+            .filter(|plain| !plain.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
     };
-    let body_preview = body_text.chars().take(96).collect::<String>();
-    let preview = if body_text.chars().count() > 96 {
-        format!("{body_preview}…")
-    } else {
-        body_preview
-    };
+    let preview = make_preview(&body_text);
 
     let header_values = parsed.headers.iter()
         .map(|header| (header.get_key().to_ascii_lowercase(), Value::String(header.get_value())))
@@ -222,5 +393,52 @@ impl Archive {
     ) -> Result<i64> {
         let message = parse_message(raw, unread, labels)?;
         self.ingest(&message)
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_extraction_ignores_styles_scripts_and_decodes_entities() {
+        let html = concat!(
+            "<!doctype html><html><head>",
+            "<style>body { margin: 0; color: red; }</style>",
+            "</head><body><p>Hello&nbsp;&amp; welcome</p>",
+            "<div>Second line</div><script>window.alert('ignore');</script>",
+            "</body></html>"
+        );
+
+        assert_eq!(html_to_text(html), "Hello & welcome\n\nSecond line");
+    }
+
+    #[test]
+    fn html_inside_a_plain_text_part_is_extracted_as_readable_text() {
+        let raw = concat!(
+            "From: sender@example.test\r\n",
+            "Subject: HTML notification\r\n",
+            "Message-ID: <html-notification@example.test>\r\n",
+            "Date: Sun, 20 Dec 2026 10:00:00 +0000\r\n",
+            "Content-Type: text/plain; charset=UTF-8\r\n",
+            "\r\n",
+            "<html><head><style>body{margin:0;padding:0}</style></head>",
+            "<body><p>Welcome to Missive.</p><p>A quiet inbox.</p></body></html>"
+        );
+
+        let message = parse_message(raw.as_bytes(), true, Vec::new()).unwrap();
+        assert_eq!(message.body_text, "Welcome to Missive.\n\nA quiet inbox.");
+        assert_eq!(message.preview, "Welcome to Missive. A quiet inbox.");
+        assert!(!message.preview.contains("margin"));
+        assert!(!message.preview.contains("<"));
+    }
+
+    #[test]
+    fn previews_collapse_line_breaks_before_truncation() {
+        assert_eq!(
+            make_preview("A first line.\nA second line.\n\nA third line."),
+            "A first line. A second line. A third line."
+        );
     }
 }
