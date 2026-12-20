@@ -97,6 +97,15 @@ impl MissiveApp {
     fn paper() -> Color32 {
         Color32::from_rgb(253, 251, 242)
     }
+
+    fn faded(color: Color32, opacity: f32) -> Color32 {
+        Color32::from_rgba_unmultiplied(
+            color.r(),
+            color.g(),
+            color.b(),
+            (color.a() as f32 * opacity.clamp(0.0, 1.0)) as u8,
+        )
+    }
     fn serif(size: f32) -> FontId {
         FontId::new(size, FontFamily::Name("serif".into()))
     }
@@ -432,6 +441,14 @@ impl MissiveApp {
                             Color32::from_rgb(250, 248, 241),
                         );
                     }
+                    // Fade the email content itself as it approaches the
+                    // viewport edge. This avoids painting a background-coloured
+                    // overlay over the list and leaves the row click target intact.
+                    let fade_start = ui.clip_rect().bottom() - 64.0;
+                    let fade = ((ui.clip_rect().bottom() - rect.center().y)
+                        / (ui.clip_rect().bottom() - fade_start))
+                        .clamp(0.0, 1.0);
+                    let fade = fade * fade * (3.0 - 2.0 * fade);
                     let left = rect.left() + 16.0;
                     let top = rect.top() + 6.0;
                     ui.painter().text(
@@ -439,20 +456,23 @@ impl MissiveApp {
                         Align2::LEFT_TOP,
                         email.sender,
                         Self::sans(11.5),
-                        if selected { Self::ink() } else { Self::muted() },
+                        Self::faded(
+                            if selected { Self::ink() } else { Self::muted() },
+                            fade,
+                        ),
                     );
                     ui.painter().text(
                         Pos2::new(rect.right() - 3.0, top + 1.0),
                         Align2::RIGHT_TOP,
                         email.date,
                         Self::sans(11.0),
-                        Self::muted(),
+                        Self::faded(Self::muted(), fade),
                     );
                     if email.unread {
                         ui.painter().circle_filled(
                             Pos2::new(rect.right() - 42.0, top + 6.0),
                             1.5,
-                            Color32::from_rgb(190, 148, 130),
+                            Self::faded(Color32::from_rgb(190, 148, 130), fade),
                         );
                     }
                     ui.painter().text(
@@ -460,21 +480,21 @@ impl MissiveApp {
                         Align2::LEFT_TOP,
                         email.subject,
                         Self::sans(13.0),
-                        Self::ink(),
+                        Self::faded(Self::ink(), fade),
                     );
                     ui.painter().text(
                         Pos2::new(left, top + 36.0),
                         Align2::LEFT_TOP,
                         email.preview,
                         Self::sans(11.2),
-                        Self::muted(),
+                        Self::faded(Self::muted(), fade),
                     );
                     ui.painter().line_segment(
                         [
                             Pos2::new(left, rect.bottom()),
                             Pos2::new(rect.right() - 10.0, rect.bottom()),
                         ],
-                        Stroke::new(0.7_f32, Self::line()),
+                        Stroke::new(0.7_f32, Self::faded(Self::line(), fade)),
                     );
                     if response.clicked() {
                         self.selected = index;
@@ -483,27 +503,7 @@ impl MissiveApp {
                     }
                 }
             });
-        // Fade only the last part of the list. Keep the overlay subtle and
-        // finely stepped so it blends into the paper instead of forming a
-        // visible opaque strip at the bottom of the pane.
-        let viewport = list_output.inner_rect;
-        let fade_height = 42.0;
-        let band_count = 24;
-        let band_height = fade_height / band_count as f32;
-        let fade_painter = ui.painter().with_clip_rect(viewport);
-        for band in 0..band_count {
-            let amount = (band + 1) as f32 / band_count as f32;
-            let alpha = (amount.powf(2.2) * 150.0) as u8;
-            let top = viewport.bottom() - fade_height + band as f32 * band_height;
-            fade_painter.rect_filled(
-                Rect::from_min_max(
-                    Pos2::new(viewport.left(), top),
-                    Pos2::new(viewport.right(), top + band_height + 0.25),
-                ),
-                0.0,
-                Color32::from_rgba_unmultiplied(253, 251, 242, alpha),
-            );
-        }
+
     }
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
