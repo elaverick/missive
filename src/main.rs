@@ -637,8 +637,15 @@ impl MissiveApp {
             }
         } else {
             ui.painter().text(
-                Pos2::new(value_x, row.top() + if multiline { 7.0 } else { row.center().y }),
-                if multiline { Align2::LEFT_TOP } else { Align2::LEFT_CENTER },
+                Pos2::new(
+                    value_x,
+                    row.top() + if multiline { 7.0 } else { row.center().y },
+                ),
+                if multiline {
+                    Align2::LEFT_TOP
+                } else {
+                    Align2::LEFT_CENTER
+                },
                 value,
                 Self::sans(12.5),
                 Self::ink(),
