@@ -1,9 +1,11 @@
 use missive::archive::{Archive, MessageRecord, SearchQuery};
+use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static DARK_MODE: AtomicBool = AtomicBool::new(false);
@@ -105,6 +107,10 @@ struct MissiveApp {
     incoming_server: String,
     outgoing_server: String,
     account_label: String,
+    microsoft_session: Option<MicrosoftSession>,
+    microsoft_sign_in: Option<Receiver<Result<MicrosoftSession, String>>>,
+    microsoft_sync: Option<Receiver<Result<(MicrosoftSession, Vec<FetchedMessage>), String>>>,
+    microsoft_status: String,
     stillness_frequency: String,
     notifications_enabled: bool,
     quiet_hours_enabled: bool,
@@ -188,6 +194,10 @@ impl Default for MissiveApp {
             incoming_server: String::new(),
             outgoing_server: String::new(),
             account_label: String::new(),
+            microsoft_session: None,
+            microsoft_sign_in: None,
+            microsoft_sync: None,
+            microsoft_status: "Connect a Microsoft account to fetch your Outlook or Hotmail inbox.".to_string(),
             stillness_frequency: "Every 15 minutes".to_string(),
             notifications_enabled: true,
             quiet_hours_enabled: false,
@@ -1003,6 +1013,8 @@ impl MissiveApp {
     fn draw_accounts_settings(&mut self, ui: &mut egui::Ui) {
         Self::settings_heading(ui, "Accounts");
         Self::text(ui, "Linked email accounts", Self::sans(11.5), Self::muted());
+        ui.add_space(4.0);
+        Self::text(ui, &self.microsoft_status, Self::sans(10.5), Self::faint());
         ui.add_space(10.0);
         for index in 0..self.linked_accounts.len() {
             let account = self.linked_accounts[index].clone();
@@ -1019,7 +1031,11 @@ impl MissiveApp {
                     Self::text(ui, "connected", Self::sans(11.5), Self::muted());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if Self::action_button(ui, "remove") {
-                            self.linked_accounts.remove(index);
+                            let removed = self.linked_accounts.remove(index);
+                            if removed.kind == "Microsoft Graph" {
+                                self.microsoft_session = None;
+                                self.microsoft_status = "Microsoft account disconnected. Its archived messages remain available.".to_string();
+                            }
                             if self.default_account >= self.linked_accounts.len() {
                                 self.default_account = self.linked_accounts.len().saturating_sub(1);
                             }
@@ -1117,7 +1133,31 @@ impl MissiveApp {
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.account_type, "IMAP".to_string(), "IMAP");
                             ui.selectable_value(&mut self.account_type, "POP3".to_string(), "POP3");
+                            ui.selectable_value(&mut self.account_type, "Microsoft Graph".to_string(), "Microsoft Graph");
                         });
+                    if self.account_type == "Microsoft Graph" {
+                        ui.add_space(18.0);
+                        Self::text(ui, "Connect your Microsoft account", Self::serif(16.0), Self::ink());
+                        ui.add_space(8.0);
+                        Self::text(ui, "Missive will open your OS default browser for Microsoft sign-in. Your password stays with Microsoft; Missive receives permission to read your mail.", Self::sans(11.5), Self::muted());
+                        ui.add_space(14.0);
+                        let waiting = self.microsoft_sign_in.is_some();
+                        if waiting {
+                            Self::text(ui, "Waiting for Microsoft sign-in…", Self::sans(11.5), Self::muted());
+                        } else if self.microsoft_sync.is_some() {
+                            Self::text(ui, "Fetching your inbox…", Self::sans(11.5), Self::muted());
+                        } else if Self::action_button(ui, "continue with Microsoft") {
+                            self.begin_microsoft_sign_in();
+                        }
+                        ui.add_space(10.0);
+                        Self::text(ui, &self.microsoft_status, Self::sans(10.5), Self::faint());
+                        ui.add_space(14.0);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if Self::action_button(ui, "close") && !waiting {
+                                self.account_dialog_open = false;
+                            }
+                        });
+                    } else {
                     let input_width = ui.available_width();
                     for (label, value, hint, password) in [
                         (
@@ -1183,8 +1223,117 @@ impl MissiveApp {
                             self.account_dialog_open = false;
                         }
                     });
+                    }
                 });
             self.account_dialog_open = open && self.account_dialog_open;
+        }
+    }
+
+    fn begin_microsoft_sign_in(&mut self) {
+        let client_id = std::env::var("MISSIVE_MICROSOFT_CLIENT_ID").unwrap_or_default();
+        match missive::microsoft::begin_sign_in(client_id) {
+            Ok(receiver) => {
+                self.microsoft_sign_in = Some(receiver);
+                self.microsoft_status = "Waiting for Microsoft sign-in in your default browser…".to_string();
+            }
+            Err(error) => {
+                self.microsoft_status = error;
+                self.notice = Some("Microsoft sign-in could not be started.".to_string());
+            }
+        }
+    }
+
+    fn process_microsoft_events(&mut self) {
+        let sign_in_result = self.microsoft_sign_in.as_ref().and_then(|receiver| {
+            match receiver.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Disconnected) => Some(Err("Microsoft sign-in ended unexpectedly.".to_string())),
+                Err(TryRecvError::Empty) => None,
+            }
+        });
+
+        if let Some(result) = sign_in_result {
+            self.microsoft_sign_in = None;
+            match result {
+                Ok(session) => {
+                    let account = LinkedAccount {
+                        address: session.email.clone(),
+                        label: "personal".to_string(),
+                        kind: "Microsoft Graph".to_string(),
+                    };
+                    if let Some(existing) = self.linked_accounts.iter_mut().find(|item| {
+                        item.kind == "Microsoft Graph" && item.address.eq_ignore_ascii_case(&account.address)
+                    }) {
+                        *existing = account;
+                    } else {
+                        self.linked_accounts.push(account);
+                        self.default_account = self.linked_accounts.len() - 1;
+                    }
+                    self.microsoft_status = format!("Connected as {}. Fetching the latest messages…", session.email);
+                    match missive::microsoft::begin_inbox_fetch(session.clone(), 25) {
+                        Ok(receiver) => {
+                            self.microsoft_session = Some(session);
+                            self.microsoft_sync = Some(receiver);
+                        }
+                        Err(error) => {
+                            self.microsoft_session = Some(session);
+                            self.microsoft_status = format!("Connected, but inbox sync could not start: {error}");
+                        }
+                    }
+                }
+                Err(error) => {
+                    self.microsoft_status = error.clone();
+                    self.notice = Some(error);
+                }
+            }
+        }
+
+        let sync_result = self.microsoft_sync.as_ref().and_then(|receiver| {
+            match receiver.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Disconnected) => Some(Err("Microsoft inbox sync ended unexpectedly.".to_string())),
+                Err(TryRecvError::Empty) => None,
+            }
+        });
+
+        if let Some(result) = sync_result {
+            self.microsoft_sync = None;
+            match result {
+                Ok((session, messages)) => {
+                    self.microsoft_session = Some(session);
+                    let mut imported = 0usize;
+                    let mut failure = None;
+                    if let Some(archive) = self.archive.as_mut() {
+                        for message in messages {
+                            match archive.ingest_mime(
+                                &message.raw_mime,
+                                message.unread,
+                                vec![("folder".to_string(), "inbox".to_string())],
+                            ) {
+                                Ok(_) => imported += 1,
+                                Err(error) => {
+                                    failure = Some(error.to_string());
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        failure = Some("The local message archive is unavailable.".to_string());
+                    }
+                    if let Some(error) = failure {
+                        self.microsoft_status = format!("Microsoft is connected, but some messages could not be archived: {error}");
+                    } else {
+                        self.microsoft_status = format!("Connected · {imported} inbox messages fetched and archived.");
+                    }
+                    self.last_search = "\0".to_string();
+                    self.refresh_emails();
+                    self.account_dialog_open = false;
+                }
+                Err(error) => {
+                    self.microsoft_status = format!("Microsoft is connected, but the inbox could not be fetched: {error}");
+                    self.notice = Some(error);
+                }
+            }
         }
     }
 
@@ -2108,6 +2257,7 @@ impl MissiveApp {
 
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.process_microsoft_events();
         // Missive fills the native client area directly. The reading pane is
         // the only card in the interface; do not wrap the whole client in a
         // second rounded/shadowed container.
