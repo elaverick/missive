@@ -133,6 +133,7 @@ jobs:
             # portion of the accounts content.
             xdotool mousemove --sync 270 400 click 1
             sleep 0.35
+            xdotool mousemove --sync 0 0
             import -window "$window_id" artifacts/missive-settings-account-dialog.png
             xdotool key Escape
             sleep 0.2
