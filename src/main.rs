@@ -505,7 +505,7 @@ impl MissiveApp {
         inner.show(ui, |ui| {
             ui.set_min_size(pane_size);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let toolbar_height = 42.0;
+                let toolbar_height = 50.0;
                 let footer_height = 58.0;
                 let toolbar = ui.allocate_ui_with_layout(
                     Vec2::new(pane_size.x, toolbar_height),
@@ -667,59 +667,86 @@ impl MissiveApp {
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(Self::paper()).inner_margin(Margin::ZERO))
+            .frame(
+                Frame::new()
+                    .fill(Color32::from_rgb(247, 246, 239))
+                    .inner_margin(Margin::ZERO),
+            )
             .show(ctx, |ui| {
-                // CentralPanel's default layout is not a top-left anchored
-                // application layout. Set it explicitly so the header stays
-                // at the top and the message area consumes the remaining
-                // client height.
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    let header_rect =
-                        Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), 58.0));
-                    let drag = ui.interact(
-                        header_rect,
-                        Id::new("window_drag_region"),
-                        Sense::click_and_drag(),
-                    );
-                    if drag.drag_started() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                    }
+                let available = ui.available_rect_before_wrap();
+                let app_width = (available.width() - 40.0).min(1008.0);
+                let app_height = (available.height() - 40.0).min(585.0);
+                let app_rect = Rect::from_center_size(
+                    available.center(),
+                    Vec2::new(app_width, app_height),
+                );
 
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(ui.available_width(), 58.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| self.draw_title_bar(ctx, ui),
-                    );
-                    ui.painter().line_segment(
-                        [header_rect.left_bottom(), header_rect.right_bottom()],
-                        Stroke::new(0.8_f32, Self::line()),
-                    );
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(app_rect), |ui| {
+                    Frame::new()
+                        .fill(Self::paper())
+                        .stroke(Stroke::new(1.0, Color32::from_rgb(235, 232, 222)))
+                        .corner_radius(16.0)
+                        .shadow(egui::Shadow {
+                            offset: [0, 12],
+                            blur: 28,
+                            spread: 1,
+                            color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
+                        })
+                        .inner_margin(Margin::ZERO)
+                        .show(ui, |ui| {
+                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                let header_height = 64.0;
+                                let header_rect = Rect::from_min_size(
+                                    ui.cursor().min,
+                                    Vec2::new(ui.available_width(), header_height),
+                                );
+                                let drag = ui.interact(
+                                    header_rect,
+                                    Id::new("window_drag_region"),
+                                    Sense::click_and_drag(),
+                                );
+                                if drag.drag_started() {
+                                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                                }
 
-                    let content_size = ui.available_size();
-                    ui.allocate_ui_with_layout(
-                        content_size,
-                        Layout::left_to_right(Align::Min),
-                        |ui| {
-                            ui.add_space(22.0);
-                            let content_height = ui.available_height();
-                            let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(ui.available_width(), header_height),
+                                    Layout::left_to_right(Align::Center),
+                                    |ui| self.draw_title_bar(ctx, ui),
+                                );
+                                ui.painter().line_segment(
+                                    [header_rect.left_bottom(), header_rect.right_bottom()],
+                                    Stroke::new(0.8, Self::line()),
+                                );
 
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(list_width, content_height),
-                                Layout::top_down(Align::Min),
-                                |ui| self.draw_message_list(ui),
-                            );
+                                let content_height = (ui.available_height() - 38.0).max(140.0);
+                                ui.add_space(34.0);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(ui.available_width(), content_height),
+                                    Layout::left_to_right(Align::Min),
+                                    |ui| {
+                                        ui.add_space(26.0);
+                                        let list_width =
+                                            (ui.available_width() * 0.34).clamp(270.0, 330.0);
+                                        ui.allocate_ui_with_layout(
+                                            Vec2::new(list_width, content_height),
+                                            Layout::top_down(Align::Min),
+                                            |ui| self.draw_message_list(ui),
+                                        );
 
-                            ui.add_space(24.0);
-                            let reading_width = (ui.available_width() - 22.0).max(200.0);
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(reading_width, content_height),
-                                Layout::top_down(Align::Min),
-                                |ui| self.draw_reading_pane(ui),
-                            );
-                            ui.add_space(22.0);
-                        },
-                    );
+                                        ui.add_space(40.0);
+                                        let reading_width = (ui.available_width() - 42.0).max(220.0);
+                                        ui.allocate_ui_with_layout(
+                                            Vec2::new(reading_width, content_height),
+                                            Layout::top_down(Align::Min),
+                                            |ui| self.draw_reading_pane(ui),
+                                        );
+                                        ui.add_space(42.0);
+                                    },
+                                );
+                                ui.add_space(38.0);
+                            });
+                        });
                 });
             });
 
