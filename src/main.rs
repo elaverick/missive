@@ -326,9 +326,19 @@ impl MissiveApp {
 
     fn compose_button_hover_fill(dark_mode: bool) -> Color32 {
         if dark_mode {
-            Color32::from_rgb(53, 54, 50)
+            // A warm, muted brown that remains distinct from the dark canvas.
+            Color32::from_rgb(93, 81, 64)
         } else {
-            Color32::from_rgb(244, 241, 231)
+            // Soft taupe: visibly highlighted without turning the button pale.
+            Color32::from_rgb(214, 202, 178)
+        }
+    }
+
+    fn compose_button_hover_text(dark_mode: bool) -> Color32 {
+        if dark_mode {
+            Color32::from_rgb(244, 239, 226)
+        } else {
+            Color32::from_rgb(42, 40, 35)
         }
     }
 
@@ -386,6 +396,42 @@ impl MissiveApp {
             ui.painter()
                 .rect_filled(response.rect, 3.0, Color32::from_rgb(244, 241, 231));
         }
+        response.clicked()
+    }
+
+    fn compose_action_button(ui: &mut egui::Ui, label: &str, dark_mode: bool) -> bool {
+        // Keep egui's normal button sizing and hit target, but paint the label
+        // ourselves after the hover fill so the highlight can never wash it out.
+        let response = ui.add(
+            egui::Button::new(
+                RichText::new(label)
+                    .font(Self::sans(11.5))
+                    .color(Color32::TRANSPARENT),
+            )
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::NONE)
+            .corner_radius(3.0)
+            .min_size(Vec2::new(42.0, 26.0)),
+        );
+        let hovered = response.hovered();
+        if hovered {
+            ui.painter().rect_filled(
+                response.rect,
+                3.0,
+                Self::compose_button_hover_fill(dark_mode),
+            );
+        }
+        ui.painter().text(
+            response.rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            Self::sans(11.5),
+            if hovered {
+                Self::compose_button_hover_text(dark_mode)
+            } else {
+                Self::muted()
+            },
+        );
         response.clicked()
     }
 
@@ -1854,16 +1900,16 @@ impl MissiveApp {
                     |ui| {
                         ui.add_space(22.0);
                         let mut action = None;
-                        if Self::action_button(ui, "send") {
+                        if Self::compose_action_button(ui, "send", self.dark_mode) {
                             action = Some("send");
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.add_space(22.0);
-                            if Self::action_button(ui, "discard") {
+                            if Self::compose_action_button(ui, "discard", self.dark_mode) {
                                 action = Some("discard");
                             }
                             ui.add_space(10.0);
-                            if Self::action_button(ui, "save draft") {
+                            if Self::compose_action_button(ui, "save draft", self.dark_mode) {
                                 action = Some("save draft");
                             }
                         });
@@ -2267,15 +2313,52 @@ mod tests {
     }
 
     #[test]
-    fn compose_toolbar_hover_is_visible_in_both_appearances() {
+    fn compose_toolbar_hover_uses_warm_high_contrast_colours() {
         assert_eq!(
             MissiveApp::compose_button_hover_fill(false),
-            Color32::from_rgb(244, 241, 231)
+            Color32::from_rgb(214, 202, 178)
+        );
+        assert_eq!(
+            MissiveApp::compose_button_hover_text(false),
+            Color32::from_rgb(42, 40, 35)
         );
         assert_eq!(
             MissiveApp::compose_button_hover_fill(true),
-            Color32::from_rgb(53, 54, 50)
+            Color32::from_rgb(93, 81, 64)
         );
+        assert_eq!(
+            MissiveApp::compose_button_hover_text(true),
+            Color32::from_rgb(244, 239, 226)
+        );
+
+        assert!(contrast_ratio(
+            MissiveApp::compose_button_hover_text(false),
+            MissiveApp::compose_button_hover_fill(false),
+        ) >= 4.5);
+        assert!(contrast_ratio(
+            MissiveApp::compose_button_hover_text(true),
+            MissiveApp::compose_button_hover_fill(true),
+        ) >= 4.5);
+    }
+
+    fn contrast_ratio(foreground: Color32, background: Color32) -> f32 {
+        fn luminance(color: Color32) -> f32 {
+            let channel = |value: u8| {
+                let value = value as f32 / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(color.r())
+                + 0.7152 * channel(color.g())
+                + 0.0722 * channel(color.b())
+        }
+
+        let lighter = luminance(foreground).max(luminance(background));
+        let darker = luminance(foreground).min(luminance(background));
+        (lighter + 0.05) / (darker + 0.05)
     }
 
     #[test]
