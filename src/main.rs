@@ -1785,7 +1785,6 @@ impl MissiveApp {
             );
         });
     }
-
 }
 
 impl eframe::App for MissiveApp {
@@ -1942,7 +1941,10 @@ mod tests {
 
     #[test]
     fn top_navigation_no_longer_contains_notes() {
-        assert_eq!(TOP_NAV_SECTIONS, ["inbox", "drafts", "archive", "sent", "settings"]);
+        assert_eq!(
+            TOP_NAV_SECTIONS,
+            ["inbox", "drafts", "archive", "sent", "settings"]
+        );
         assert!(!TOP_NAV_SECTIONS.contains(&"notes"));
     }
 
