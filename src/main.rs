@@ -98,14 +98,6 @@ impl MissiveApp {
         Color32::from_rgb(253, 251, 242)
     }
 
-    fn faded(color: Color32, opacity: f32) -> Color32 {
-        Color32::from_rgba_unmultiplied(
-            color.r(),
-            color.g(),
-            color.b(),
-            (color.a() as f32 * opacity.clamp(0.0, 1.0)) as u8,
-        )
-    }
     fn serif(size: f32) -> FontId {
         FontId::new(size, FontFamily::Name("serif".into()))
     }
@@ -441,14 +433,6 @@ impl MissiveApp {
                             Color32::from_rgb(250, 248, 241),
                         );
                     }
-                    // Fade the email content itself as it approaches the
-                    // viewport edge. This avoids painting a background-coloured
-                    // overlay over the list and leaves the row click target intact.
-                    let fade_start = ui.clip_rect().bottom() - 64.0;
-                    let fade = ((ui.clip_rect().bottom() - rect.center().y)
-                        / (ui.clip_rect().bottom() - fade_start))
-                        .clamp(0.0, 1.0);
-                    let fade = fade * fade * (3.0 - 2.0 * fade);
                     let left = rect.left() + 16.0;
                     let top = rect.top() + 6.0;
                     ui.painter().text(
@@ -456,20 +440,20 @@ impl MissiveApp {
                         Align2::LEFT_TOP,
                         email.sender,
                         Self::sans(11.5),
-                        Self::faded(if selected { Self::ink() } else { Self::muted() }, fade),
+                        if selected { Self::ink() } else { Self::muted() },
                     );
                     ui.painter().text(
                         Pos2::new(rect.right() - 3.0, top + 1.0),
                         Align2::RIGHT_TOP,
                         email.date,
                         Self::sans(11.0),
-                        Self::faded(Self::muted(), fade),
+                        Self::muted(),
                     );
                     if email.unread {
                         ui.painter().circle_filled(
                             Pos2::new(rect.right() - 42.0, top + 6.0),
                             1.5,
-                            Self::faded(Color32::from_rgb(190, 148, 130), fade),
+                            Color32::from_rgb(190, 148, 130),
                         );
                     }
                     ui.painter().text(
@@ -477,21 +461,21 @@ impl MissiveApp {
                         Align2::LEFT_TOP,
                         email.subject,
                         Self::sans(13.0),
-                        Self::faded(Self::ink(), fade),
+                        Self::ink(),
                     );
                     ui.painter().text(
                         Pos2::new(left, top + 36.0),
                         Align2::LEFT_TOP,
                         email.preview,
                         Self::sans(11.2),
-                        Self::faded(Self::muted(), fade),
+                        Self::muted(),
                     );
                     ui.painter().line_segment(
                         [
                             Pos2::new(left, rect.bottom()),
                             Pos2::new(rect.right() - 10.0, rect.bottom()),
                         ],
-                        Stroke::new(0.7_f32, Self::faded(Self::line(), fade)),
+                        Stroke::new(0.7_f32, Self::line()),
                     );
                     if response.clicked() {
                         self.selected = index;
@@ -500,6 +484,37 @@ impl MissiveApp {
                     }
                 }
             });
+
+        // Continuous interpolated vertical fade, blended to the actual list
+        // surface colour. This is a paint-only mesh; row click targets remain
+        // underneath and continue receiving pointer input.
+        let viewport = list_output.inner_rect;
+        let fade_height = 116.0_f32.min(viewport.height());
+        let gradient_rect = Rect::from_min_max(
+            Pos2::new(viewport.left(), viewport.bottom() - fade_height),
+            viewport.right_bottom(),
+        );
+        let paper = Self::paper();
+        let mut mesh = egui::Mesh::default();
+        let stops = 16_u32;
+        for stop in 0..=stops {
+            let t = stop as f32 / stops as f32;
+            let eased = t * t * (3.0 - 2.0 * t);
+            let alpha = (eased * 246.0) as u8;
+            let y = egui::lerp(gradient_rect.top()..=gradient_rect.bottom(), t);
+            let color =
+                Color32::from_rgba_unmultiplied(paper.r(), paper.g(), paper.b(), alpha);
+            mesh.colored_vertex(Pos2::new(gradient_rect.left(), y), color);
+            mesh.colored_vertex(Pos2::new(gradient_rect.right(), y), color);
+            if stop > 0 {
+                let base = (stop - 1) * 2;
+                mesh.add_triangle(base, base + 1, base + 2);
+                mesh.add_triangle(base + 2, base + 1, base + 3);
+            }
+        }
+        ui.painter()
+            .with_clip_rect(viewport)
+            .add(egui::Shape::mesh(mesh));
     }
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
