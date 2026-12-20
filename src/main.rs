@@ -118,18 +118,54 @@ impl MissiveApp {
         response.clicked()
     }
 
+    fn window_control_button(ui: &mut egui::Ui, glyph: &str, close_button: bool) -> bool {
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(36.0, 32.0), Sense::click());
+
+        let background = if response.hovered() {
+            if close_button {
+                Color32::from_rgb(190, 72, 61)
+            } else {
+                Color32::from_rgb(240, 237, 227)
+            }
+        } else {
+            Color32::TRANSPARENT
+        };
+        if background != Color32::TRANSPARENT {
+            ui.painter().rect_filled(rect, 5.0, background);
+        }
+
+        let foreground = if close_button && response.hovered() {
+            Color32::WHITE
+        } else if response.hovered() {
+            Self::ink()
+        } else {
+            Self::muted()
+        };
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            glyph,
+            Self::sans(17.0),
+            foreground,
+        );
+        response.clicked()
+    }
+
     fn draw_title_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        ui.set_height(56.0);
+        ui.set_height(58.0);
         ui.horizontal_centered(|ui| {
-            ui.add_space(20.0);
-            Self::text(ui, "missive", Self::serif(18.0), Self::ink());
+            ui.add_space(22.0);
+            Self::text(ui, "missive", Self::serif(19.0), Self::ink());
             Self::text(ui, "/", Self::sans(15.0), Self::faint());
-            Self::text(ui, "mail", Self::serif(17.0), Self::muted());
+            Self::text(ui, "mail", Self::serif(18.0), Self::muted());
             ui.add_space(30.0);
+
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 for section in ["inbox", "drafts", "archive", "sent", "notes", "settings"] {
                     let selected = self.section == section;
-                    let response = ui.add(
+                    let response = ui.add_sized(
+                        Vec2::new(52.0, 36.0),
                         egui::Button::new(
                             RichText::new(section)
                                 .font(Self::sans(12.5))
@@ -137,87 +173,77 @@ impl MissiveApp {
                         )
                         .fill(Color32::TRANSPARENT)
                         .stroke(Stroke::NONE)
-                        .corner_radius(0.0)
-                        .min_size(Vec2::new(48.0, 34.0)),
+                        .corner_radius(3.0),
                     );
                     if response.clicked() {
                         self.section = section;
                     }
                     if selected {
                         ui.painter().circle_filled(
-                            Pos2::new(response.rect.center().x, response.rect.bottom() - 1.0),
+                            Pos2::new(response.rect.center().x, response.rect.bottom() - 2.0),
                             1.6,
                             Color32::from_rgb(196, 190, 174),
                         );
                     }
                 }
             });
+
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // The status circle deliberately obscures most of the custom title-bar controls.
-                let dot_rect = Rect::from_min_size(
-                    Pos2::new(ui.max_rect().right() - 30.0, ui.max_rect().center().y - 8.0),
-                    Vec2::splat(20.0),
-                );
-                let dot_response =
-                    ui.interact(dot_rect, Id::new("window_status_dot"), Sense::click());
+                // Keep the status dot at the far right, with three distinct,
+                // generously-sized targets immediately to its left.
+                ui.add_space(12.0);
+                let (dot_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
                 ui.painter().circle_filled(
                     dot_rect.center(),
                     4.0,
                     Color32::from_rgb(222, 218, 204),
                 );
-                if dot_response.hovered() {
-                    dot_response.on_hover_text("Window controls");
+                ui.add_space(5.0);
+
+                if Self::window_control_button(ui, "×", true) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                let control_y = ui.max_rect().center().y;
-                let x = ui.max_rect().right() - 48.0;
-                for (i, glyph) in ["—", "□", "×"].iter().enumerate() {
-                    let rect = Rect::from_center_size(
-                        Pos2::new(x - i as f32 * 20.0, control_y),
-                        Vec2::new(18.0, 18.0),
-                    );
-                    let response =
-                        ui.interact(rect, Id::new(("window_control", i)), Sense::click());
-                    if response.hovered() {
-                        ui.painter()
-                            .rect_filled(rect, 3.0, Color32::from_rgb(240, 237, 227));
-                        Self::text(ui, glyph, Self::sans(11.0), Self::ink());
-                    } else {
-                        Self::text(ui, glyph, Self::sans(10.0), Self::faint());
-                    }
-                    if response.clicked() {
-                        match i {
-                            0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-                            1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
-                            2 => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                            _ => {}
-                        }
-                    }
+
+                let maximized = ctx.input(|input| {
+                    input.viewport().maximized.unwrap_or(false)
+                });
+                if Self::window_control_button(ui, if maximized { "❐" } else { "□" }, false) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                 }
+
+                if Self::window_control_button(ui, "—", false) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                }
+
+                ui.add_space(8.0);
                 if self.search_open {
-                    let response = ui.add(
+                    let response = ui.add_sized(
+                        Vec2::new(130.0, 32.0),
                         egui::TextEdit::singleline(&mut self.search)
                             .font(Self::sans(12.0))
-                            .desired_width(120.0)
                             .hint_text("search"),
                     );
                     if response.lost_focus() && self.search.is_empty() {
                         self.search_open = false;
                     }
                 } else {
-                    let search = ui.add(
+                    let search = ui.add_sized(
+                        Vec2::new(82.0, 32.0),
                         egui::Button::new(
                             RichText::new("⌕  search")
                                 .font(Self::sans(11.5))
                                 .color(Self::muted()),
                         )
                         .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE),
+                        .stroke(Stroke::NONE)
+                        .corner_radius(3.0),
                     );
                     if search.clicked() {
                         self.search_open = true;
                     }
                 }
-                ui.add_space(70.0);
+                ui.add_space(18.0);
             });
         });
     }
@@ -225,9 +251,14 @@ impl MissiveApp {
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
         ui.set_width(ui.available_width());
         let query = self.search.to_lowercase();
+        let scrollbar_visibility = if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+            egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+        } else {
+            egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+        };
         egui::ScrollArea::vertical()
             .id_salt("message_list")
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+            .scroll_bar_visibility(scrollbar_visibility)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(27.0);
@@ -354,11 +385,15 @@ impl MissiveApp {
                     ],
                     Stroke::new(0.8_f32, Self::line()),
                 );
+                let scrollbar_visibility =
+                    if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+                    } else {
+                        egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+                    };
                 egui::ScrollArea::vertical()
                     .id_salt("reading_pane")
-                    .scroll_bar_visibility(
-                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
-                    )
+                    .scroll_bar_visibility(scrollbar_visibility)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_space(54.0);
@@ -450,85 +485,64 @@ impl MissiveApp {
 
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let screen = ctx
-            .input(|i| i.viewport().inner_rect)
-            .unwrap_or_else(|| ctx.screen_rect());
-        let window = ctx.input(|i| i.viewport().outer_rect).unwrap_or(screen);
-        let _ = window;
-
         egui::CentralPanel::default()
             .frame(
                 Frame::new()
-                    .fill(Color32::from_rgb(247, 246, 239))
-                    .inner_margin(Margin::symmetric(0, 0)),
+                    .fill(Self::paper())
+                    .inner_margin(Margin::ZERO),
             )
             .show(ctx, |ui| {
-                let available = ui.available_rect_before_wrap();
-                let app_width = (available.width() - 48.0).min(1120.0);
-                let app_height = (available.height() - 44.0).min(590.0);
-                let app_rect =
-                    Rect::from_center_size(available.center(), Vec2::new(app_width, app_height));
+                // This is the native window's client area: no second card or
+                // inset application frame inside it.
+                let title_rect = Rect::from_min_size(
+                    ui.min_rect().min,
+                    Vec2::new(ui.available_width(), 58.0),
+                );
+                let drag = ui.interact(
+                    title_rect,
+                    Id::new("window_drag_region"),
+                    Sense::click_and_drag(),
+                );
+                if drag.drag_started() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
 
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(app_rect), |ui| {
-                    Frame::new()
-                        .fill(Self::paper())
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(235, 232, 222)))
-                        .corner_radius(16.0)
-                        .shadow(egui::Shadow {
-                            offset: [0, 12],
-                            blur: 28,
-                            spread: 1,
-                            color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
-                        })
-                        .inner_margin(Margin::ZERO)
-                        .show(ui, |ui| {
-                            let title_rect = Rect::from_min_size(
-                                ui.min_rect().min,
-                                Vec2::new(ui.available_width(), 55.0),
-                            );
-                            let drag = ui.interact(
-                                title_rect,
-                                Id::new("window_drag_region"),
-                                Sense::click_and_drag(),
-                            );
-                            if drag.drag_started() {
-                                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                            }
-                            self.draw_title_bar(ctx, ui);
-                            ui.painter().line_segment(
-                                [
-                                    Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                                    Pos2::new(ui.min_rect().right(), ui.cursor().top()),
-                                ],
-                                Stroke::new(0.8_f32, Self::line()),
-                            );
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(ui.available_width(), ui.available_height()),
-                                Layout::left_to_right(Align::Min),
-                                |ui| {
-                                    ui.add_space(20.0);
-                                    let list_width =
-                                        (ui.available_width() * 0.34).clamp(260.0, 330.0);
-                                    ui.allocate_ui_with_layout(
-                                        Vec2::new(list_width, ui.available_height()),
-                                        Layout::top_down(Align::Min),
-                                        |ui| self.draw_message_list(ui),
-                                    );
-                                    ui.add_space(25.0);
-                                    ui.allocate_ui_with_layout(
-                                        Vec2::new(
-                                            ui.available_width() - 20.0,
-                                            ui.available_height() - 18.0,
-                                        ),
-                                        Layout::top_down(Align::Min),
-                                        |ui| self.draw_reading_pane(ui),
-                                    );
-                                    ui.add_space(20.0);
-                                },
-                            );
-                        });
-                });
+                self.draw_title_bar(ctx, ui);
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(ui.min_rect().left(), ui.cursor().top()),
+                        Pos2::new(ui.min_rect().right(), ui.cursor().top()),
+                    ],
+                    Stroke::new(0.8_f32, Self::line()),
+                );
+
+                let content_size = ui.available_size();
+                ui.allocate_ui_with_layout(
+                    content_size,
+                    Layout::left_to_right(Align::Min),
+                    |ui| {
+                        ui.add_space(22.0);
+                        let content_height = ui.available_height();
+                        let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
+
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(list_width, content_height),
+                            Layout::top_down(Align::Min),
+                            |ui| self.draw_message_list(ui),
+                        );
+
+                        ui.add_space(24.0);
+                        let reading_width = (ui.available_width() - 22.0).max(200.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(reading_width, content_height),
+                            Layout::top_down(Align::Min),
+                            |ui| self.draw_reading_pane(ui),
+                        );
+                        ui.add_space(22.0);
+                    },
+                );
             });
+
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
     }
 }
