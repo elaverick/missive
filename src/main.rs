@@ -322,7 +322,14 @@ impl MissiveApp {
                     ui.allocate_exact_size(Vec2::new(82.0, 32.0), Sense::hover());
                 let search_probe =
                     ui.interact(search_anchor, Id::new("search_hover"), Sense::hover());
-                let search_target = search_probe.hovered() || self.search_open;
+                let search_hover_zone = Rect::from_min_max(
+                    Pos2::new(search_anchor.right() - 194.0, search_anchor.top()),
+                    search_anchor.right_bottom(),
+                );
+                let pointer_over_search = ctx
+                    .pointer_hover_pos()
+                    .is_some_and(|position| search_hover_zone.contains(position));
+                let search_target = pointer_over_search || self.search_open;
                 let expansion = ui
                     .ctx()
                     .animate_bool_responsive(Id::new("search_expansion"), search_target);
@@ -374,17 +381,18 @@ impl MissiveApp {
                     );
                     self.search_open = edit.has_focus();
                 } else {
-                    Self::text(
-                        ui,
+                    ui.painter().text(
+                        Pos2::new(search_rect.left() + 31.0, search_rect.center().y),
+                        Align2::LEFT_CENTER,
                         "search",
                         Self::sans(11.5),
                         Self::muted(),
                     );
-                    if search_probe.clicked() {
-                        self.search_open = true;
-                    }
                 }
 
+                // The invisible control buttons occupy this strip when
+                // revealed, so the search field never slides underneath them.
+                ui.add_space(112.0);
                 ui.add_space(18.0);
             });
         });
