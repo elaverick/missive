@@ -186,8 +186,7 @@ impl MissiveApp {
             } else {
                 Color32::from_rgb(240, 237, 227)
             };
-            ui.painter()
-                .rect_filled(rect, 5.0, with_reveal(background));
+            ui.painter().rect_filled(rect, 5.0, with_reveal(background));
         }
 
         let foreground = if matches!(control, WindowControl::Close) && response.hovered() {
@@ -217,14 +216,10 @@ impl MissiveApp {
             WindowControl::Maximize if maximized => {
                 let offset = 2.0 * scale;
                 let size = 12.0 * scale;
-                let back = Rect::from_center_size(
-                    center + Vec2::new(-offset, -offset),
-                    Vec2::splat(size),
-                );
-                let front = Rect::from_center_size(
-                    center + Vec2::new(offset, offset),
-                    Vec2::splat(size),
-                );
+                let back =
+                    Rect::from_center_size(center + Vec2::new(-offset, -offset), Vec2::splat(size));
+                let front =
+                    Rect::from_center_size(center + Vec2::new(offset, offset), Vec2::splat(size));
                 Self::draw_outline(painter, back, stroke);
                 Self::draw_outline(painter, front, stroke);
             }
