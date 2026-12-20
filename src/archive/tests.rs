@@ -216,6 +216,7 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
     ).unwrap();
     assert_eq!(inbox_labels, 1);
 
+    drop(archive);
     let _ = std::fs::remove_dir_all(root);
 }
 
