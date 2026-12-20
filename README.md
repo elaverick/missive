@@ -20,6 +20,38 @@ The application creates its archive in the platform's user data directory:
 
 The directory contains `archive.sqlite3` and the sharded `blobs` directory.
 
+## Microsoft Graph (Outlook and Hotmail)
+
+Missive can connect a personal Microsoft account through Microsoft Graph. Sign-in uses the OS default browser and the OAuth 2.0 authorization-code flow with PKCE. Missive does not collect the Microsoft password, and access/refresh tokens remain in process memory only; they are discarded when Missive exits or the account is disconnected.
+
+### One-time Microsoft app registration
+
+For local development, create an app registration in the Microsoft Entra admin centre:
+
+1. Choose **Personal Microsoft accounts only** as the supported account type.
+2. Under **Authentication**, add the **Mobile and desktop applications** platform and register `http://localhost` as its redirect URI.
+3. Enable **Allow public client flows**. Do not create a client secret; this is a native public client.
+4. Add the delegated Microsoft Graph permissions `User.Read` and `Mail.Read`.
+
+Set the registration's Application (client) ID in the environment before starting Missive:
+
+PowerShell:
+
+```powershell
+$env:MISSIVE_MICROSOFT_CLIENT_ID = "<application-client-id>"
+cargo run
+```
+
+macOS / Linux:
+
+```sh
+MISSIVE_MICROSOFT_CLIENT_ID="<application-client-id>" cargo run
+```
+
+In Missive, open **Settings → Accounts → + link another account**, choose **Microsoft Graph**, and select **continue with Microsoft**. Authentication takes place in the default browser; the browser controls its own address bar and menus, so Missive cannot reliably make that external browser window chromeless.
+
+The first sync currently fetches up to 25 newest Inbox messages. Graph returns the original MIME message, which Missive feeds into its existing SQLite archive and content-addressed attachment store. The delegated permissions requested are read-only (`User.Read` and `Mail.Read`, plus `offline_access` for token renewal); sending and mailbox modification are not requested.
+
 ## Run and verify
 
 ```sh
