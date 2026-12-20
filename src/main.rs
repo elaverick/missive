@@ -68,7 +68,7 @@ impl MissiveApp {
         Color32::from_rgb(253, 251, 242)
     }
     fn serif(size: f32) -> FontId {
-        FontId::new(size, FontFamily::Serif)
+        FontId::new(size, FontFamily::Name("serif".into()))
     }
     fn sans(size: f32) -> FontId {
         FontId::new(size, FontFamily::Proportional)
