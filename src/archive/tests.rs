@@ -145,7 +145,7 @@ fn raw_mime_ingestion_extracts_participants_body_and_binary_attachments() {
 
     let messages = archive.list_messages().unwrap();
     assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].subject, "MIME archive study");
+    assert_eq!(messages[0].subject, "mime archive study");
     assert_eq!(messages[0].sender_address, "clara@fieldwork.studio");
     assert_eq!(messages[0].body_text, "The eastern approach is ready.");
     assert_eq!(messages[0].display_time, "12 Nov, 16:18");

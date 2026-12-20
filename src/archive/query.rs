@@ -49,7 +49,7 @@ pub(crate) fn search(connection: &Connection, query: &SearchQuery) -> Result<Vec
         values.push(Value::Text(expression));
     }
     if let Some(from) = &query.from {
-        conditions.push("EXISTS (SELECT 1 FROM participants p WHERE p.message_id=m.id AND p.role='from' AND (lower(p.address) = lower(?) OR lower(COALESCE(p.display_name,'')) = lower(?)))".into());
+        conditions.push("EXISTS (SELECT 1 FROM participants p WHERE p.message_id=m.id AND p.role='from' AND (p.normalized_address = lower(?) OR lower(COALESCE(p.display_name,'')) = lower(?)))".into());
         values.push(Value::Text(from.clone()));
         values.push(Value::Text(from.clone()));
     }
