@@ -85,7 +85,11 @@ impl Default for MissiveApp {
     fn default() -> Self {
         Self {
             selected: 0,
-            section: "inbox",
+            section: if std::env::var_os("MISSIVE_SETTINGS_PREVIEW").is_some() {
+                "settings"
+            } else {
+                "inbox"
+            },
             search_open: false,
             search: String::new(),
             window_controls_open: false,
@@ -1387,31 +1391,35 @@ impl eframe::App for MissiveApp {
                         Stroke::new(0.8, Self::line()),
                     );
 
-                    let content_height = (ui.available_height() - 72.0).max(140.0);
-                    ui.add_space(34.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(ui.available_width(), content_height),
-                        Layout::left_to_right(Align::Min),
-                        |ui| {
-                            ui.add_space(26.0);
-                            let list_width = (ui.available_width() * 0.34).clamp(270.0, 330.0);
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(list_width, content_height),
-                                Layout::top_down(Align::Min),
-                                |ui| self.draw_message_list(ui),
-                            );
-
-                            ui.add_space(40.0);
-                            let reading_width = (ui.available_width() - 42.0).max(220.0);
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(reading_width, content_height),
-                                Layout::top_down(Align::Min),
-                                |ui| self.draw_reading_pane(ui),
-                            );
-                            ui.add_space(42.0);
-                        },
-                    );
-                    ui.add_space(38.0);
+                    if self.section == "settings" {
+                        self.draw_settings(ctx, ui);
+                    } else {
+                        let content_height = (ui.available_height() - 72.0).max(140.0);
+                        ui.add_space(34.0);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(ui.available_width(), content_height),
+                            Layout::left_to_right(Align::Min),
+                            |ui| {
+                                ui.add_space(26.0);
+                                let list_width = (ui.available_width() * 0.34).clamp(270.0, 330.0);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(list_width, content_height),
+                                    Layout::top_down(Align::Min),
+                                    |ui| self.draw_message_list(ui),
+                                );
+    
+                                ui.add_space(40.0);
+                                let reading_width = (ui.available_width() - 42.0).max(220.0);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(reading_width, content_height),
+                                    Layout::top_down(Align::Min),
+                                    |ui| self.draw_reading_pane(ui),
+                                );
+                                ui.add_space(42.0);
+                            },
+                        );
+                        ui.add_space(38.0);
+                    }
                 });
             });
 
