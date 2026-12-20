@@ -52,13 +52,27 @@ impl Default for MissiveApp {
 }
 
 impl MissiveApp {
-    fn ink() -> Color32 { Color32::from_rgb(42, 40, 35) }
-    fn muted() -> Color32 { Color32::from_rgb(119, 116, 107) }
-    fn faint() -> Color32 { Color32::from_rgb(164, 160, 149) }
-    fn line() -> Color32 { Color32::from_rgb(226, 222, 211) }
-    fn paper() -> Color32 { Color32::from_rgb(253, 251, 242) }
-    fn serif(size: f32) -> FontId { FontId::new(size, FontFamily::Serif) }
-    fn sans(size: f32) -> FontId { FontId::new(size, FontFamily::Proportional) }
+    fn ink() -> Color32 {
+        Color32::from_rgb(42, 40, 35)
+    }
+    fn muted() -> Color32 {
+        Color32::from_rgb(119, 116, 107)
+    }
+    fn faint() -> Color32 {
+        Color32::from_rgb(164, 160, 149)
+    }
+    fn line() -> Color32 {
+        Color32::from_rgb(226, 222, 211)
+    }
+    fn paper() -> Color32 {
+        Color32::from_rgb(253, 251, 242)
+    }
+    fn serif(size: f32) -> FontId {
+        FontId::new(size, FontFamily::Serif)
+    }
+    fn sans(size: f32) -> FontId {
+        FontId::new(size, FontFamily::Proportional)
+    }
 
     fn text(ui: &mut egui::Ui, text: &str, font: FontId, color: Color32) {
         ui.label(RichText::new(text).font(font).color(color));
@@ -66,14 +80,19 @@ impl MissiveApp {
 
     fn action_button(ui: &mut egui::Ui, label: &str) -> bool {
         let response = ui.add(
-            egui::Button::new(RichText::new(label).font(Self::sans(11.5)).color(Self::muted()))
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::NONE)
-                .corner_radius(3.0)
-                .min_size(Vec2::new(42.0, 26.0)),
+            egui::Button::new(
+                RichText::new(label)
+                    .font(Self::sans(11.5))
+                    .color(Self::muted()),
+            )
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::NONE)
+            .corner_radius(3.0)
+            .min_size(Vec2::new(42.0, 26.0)),
         );
         if response.hovered() {
-            ui.painter().rect_filled(response.rect, 3.0, Color32::from_rgb(244, 241, 231));
+            ui.painter()
+                .rect_filled(response.rect, 3.0, Color32::from_rgb(244, 241, 231));
         }
         response.clicked()
     }
@@ -91,17 +110,23 @@ impl MissiveApp {
                     let selected = self.section == section;
                     let response = ui.add(
                         egui::Button::new(
-                            RichText::new(section).font(Self::sans(12.5))
+                            RichText::new(section)
+                                .font(Self::sans(12.5))
                                 .color(if selected { Self::ink() } else { Self::muted() }),
                         )
-                        .fill(Color32::TRANSPARENT).stroke(Stroke::NONE).corner_radius(0.0)
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(0.0)
                         .min_size(Vec2::new(48.0, 34.0)),
                     );
-                    if response.clicked() { self.section = section; }
+                    if response.clicked() {
+                        self.section = section;
+                    }
                     if selected {
                         ui.painter().circle_filled(
                             Pos2::new(response.rect.center().x, response.rect.bottom() - 1.0),
-                            1.6, Color32::from_rgb(196, 190, 174),
+                            1.6,
+                            Color32::from_rgb(196, 190, 174),
                         );
                     }
                 }
@@ -112,18 +137,28 @@ impl MissiveApp {
                     Pos2::new(ui.max_rect().right() - 30.0, ui.max_rect().center().y - 8.0),
                     Vec2::splat(20.0),
                 );
-                let dot_response = ui.interact(dot_rect, Id::new("window_status_dot"), Sense::click());
-                ui.painter().circle_filled(dot_rect.center(), 4.0, Color32::from_rgb(222, 218, 204));
-                if dot_response.hovered() { dot_response.on_hover_text("Window controls"); }
+                let dot_response =
+                    ui.interact(dot_rect, Id::new("window_status_dot"), Sense::click());
+                ui.painter().circle_filled(
+                    dot_rect.center(),
+                    4.0,
+                    Color32::from_rgb(222, 218, 204),
+                );
+                if dot_response.hovered() {
+                    dot_response.on_hover_text("Window controls");
+                }
                 let control_y = ui.max_rect().center().y;
                 let x = ui.max_rect().right() - 48.0;
                 for (i, glyph) in ["—", "□", "×"].iter().enumerate() {
                     let rect = Rect::from_center_size(
-                        Pos2::new(x - i as f32 * 20.0, control_y), Vec2::new(18.0, 18.0),
+                        Pos2::new(x - i as f32 * 20.0, control_y),
+                        Vec2::new(18.0, 18.0),
                     );
-                    let response = ui.interact(rect, Id::new(("window_control", i)), Sense::click());
+                    let response =
+                        ui.interact(rect, Id::new(("window_control", i)), Sense::click());
                     if response.hovered() {
-                        ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(240, 237, 227));
+                        ui.painter()
+                            .rect_filled(rect, 3.0, Color32::from_rgb(240, 237, 227));
                         Self::text(ui, glyph, Self::sans(11.0), Self::ink());
                     } else {
                         Self::text(ui, glyph, Self::sans(10.0), Self::faint());
@@ -139,16 +174,27 @@ impl MissiveApp {
                 }
                 if self.search_open {
                     let response = ui.add(
-                        egui::TextEdit::singleline(&mut self.search).font(Self::sans(12.0))
-                            .desired_width(120.0).hint_text("search"),
+                        egui::TextEdit::singleline(&mut self.search)
+                            .font(Self::sans(12.0))
+                            .desired_width(120.0)
+                            .hint_text("search"),
                     );
-                    if response.lost_focus() && self.search.is_empty() { self.search_open = false; }
+                    if response.lost_focus() && self.search.is_empty() {
+                        self.search_open = false;
+                    }
                 } else {
                     let search = ui.add(
-                        egui::Button::new(RichText::new("⌕  search").font(Self::sans(11.5)).color(Self::muted()))
-                            .fill(Color32::TRANSPARENT).stroke(Stroke::NONE),
+                        egui::Button::new(
+                            RichText::new("⌕  search")
+                                .font(Self::sans(11.5))
+                                .color(Self::muted()),
+                        )
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::NONE),
                     );
-                    if search.clicked() { self.search_open = true; }
+                    if search.clicked() {
+                        self.search_open = true;
+                    }
                 }
                 ui.add_space(70.0);
             });
@@ -167,35 +213,69 @@ impl MissiveApp {
                 for (index, email) in EMAILS.iter().enumerate() {
                     if !query.is_empty()
                         && !format!("{} {} {}", email.sender, email.subject, email.preview)
-                            .to_lowercase().contains(&query)
-                    { continue; }
+                            .to_lowercase()
+                            .contains(&query)
+                    {
+                        continue;
+                    }
                     let selected = self.selected == index;
-                    let (rect, response) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), 56.0), Sense::click(),
-                    );
+                    let (rect, response) = ui
+                        .allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
                     if selected {
-                        ui.painter().rect_filled(rect.shrink2(Vec2::new(2.0, 1.0)), 4.0,
-                            Color32::from_rgb(249, 247, 238));
+                        ui.painter().rect_filled(
+                            rect.shrink2(Vec2::new(2.0, 1.0)),
+                            4.0,
+                            Color32::from_rgb(249, 247, 238),
+                        );
                     } else if response.hovered() {
-                        ui.painter().rect_filled(rect.shrink2(Vec2::new(2.0, 1.0)), 4.0,
-                            Color32::from_rgb(250, 248, 241));
+                        ui.painter().rect_filled(
+                            rect.shrink2(Vec2::new(2.0, 1.0)),
+                            4.0,
+                            Color32::from_rgb(250, 248, 241),
+                        );
                     }
                     let left = rect.left() + 13.0;
                     let top = rect.top() + 4.0;
-                    ui.painter().text(Pos2::new(left, top), Align2::LEFT_TOP, email.sender,
-                        Self::sans(11.5), if selected { Self::ink() } else { Self::muted() });
-                    ui.painter().text(Pos2::new(rect.right() - 3.0, top + 1.0), Align2::RIGHT_TOP,
-                        email.date, Self::sans(11.0), Self::muted());
+                    ui.painter().text(
+                        Pos2::new(left, top),
+                        Align2::LEFT_TOP,
+                        email.sender,
+                        Self::sans(11.5),
+                        if selected { Self::ink() } else { Self::muted() },
+                    );
+                    ui.painter().text(
+                        Pos2::new(rect.right() - 3.0, top + 1.0),
+                        Align2::RIGHT_TOP,
+                        email.date,
+                        Self::sans(11.0),
+                        Self::muted(),
+                    );
                     if email.unread {
-                        ui.painter().circle_filled(Pos2::new(rect.right() - 42.0, top + 6.0), 1.5,
-                            Color32::from_rgb(190, 148, 130));
+                        ui.painter().circle_filled(
+                            Pos2::new(rect.right() - 42.0, top + 6.0),
+                            1.5,
+                            Color32::from_rgb(190, 148, 130),
+                        );
                     }
-                    ui.painter().text(Pos2::new(left, top + 14.0), Align2::LEFT_TOP, email.subject,
-                        Self::sans(13.0), Self::ink());
-                    ui.painter().text(Pos2::new(left, top + 30.0), Align2::LEFT_TOP, email.preview,
-                        Self::sans(11.2), Self::muted());
+                    ui.painter().text(
+                        Pos2::new(left, top + 14.0),
+                        Align2::LEFT_TOP,
+                        email.subject,
+                        Self::sans(13.0),
+                        Self::ink(),
+                    );
+                    ui.painter().text(
+                        Pos2::new(left, top + 30.0),
+                        Align2::LEFT_TOP,
+                        email.preview,
+                        Self::sans(11.2),
+                        Self::muted(),
+                    );
                     ui.painter().line_segment(
-                        [Pos2::new(left, rect.bottom()), Pos2::new(rect.right() - 10.0, rect.bottom())],
+                        [
+                            Pos2::new(left, rect.bottom()),
+                            Pos2::new(rect.right() - 10.0, rect.bottom()),
+                        ],
                         Stroke::new(0.7, Self::line()),
                     );
                     if response.clicked() {
@@ -214,7 +294,9 @@ impl MissiveApp {
             .stroke(Stroke::new(0.8, Color32::from_rgb(232, 228, 217)))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
-                offset: [0, 5], blur: 18, spread: 0,
+                offset: [0, 5],
+                blur: 18,
+                spread: 0,
                 color: Color32::from_rgba_unmultiplied(66, 59, 43, 22),
             })
             .inner_margin(Margin::ZERO);
@@ -229,9 +311,14 @@ impl MissiveApp {
                         if Self::action_button(ui, action) {
                             self.notice = Some(match action {
                                 "reply" => "Reply is ready to compose below.".to_string(),
-                                "forward" => "Forwarding will be available when mail is connected.".to_string(),
-                                "archive" => "This sample message has been archived locally.".to_string(),
-                                "delete" => "Sample messages are read-only in this UI preview.".to_string(),
+                                "forward" => "Forwarding will be available when mail is connected."
+                                    .to_string(),
+                                "archive" => {
+                                    "This sample message has been archived locally.".to_string()
+                                }
+                                "delete" => {
+                                    "Sample messages are read-only in this UI preview.".to_string()
+                                }
                                 _ => String::new(),
                             });
                         }
@@ -240,12 +327,17 @@ impl MissiveApp {
                 ui.add_space(1.0);
                 let divider_y = ui.cursor().top();
                 ui.painter().line_segment(
-                    [Pos2::new(ui.min_rect().left(), divider_y), Pos2::new(ui.min_rect().right(), divider_y)],
+                    [
+                        Pos2::new(ui.min_rect().left(), divider_y),
+                        Pos2::new(ui.min_rect().right(), divider_y),
+                    ],
                     Stroke::new(0.8, Self::line()),
                 );
                 egui::ScrollArea::vertical()
                     .id_salt("reading_pane")
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+                    .scroll_bar_visibility(
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+                    )
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_space(54.0);
@@ -253,14 +345,24 @@ impl MissiveApp {
                             ui.add_space(34.0);
                             ui.vertical(|ui| {
                                 Self::text(ui, email.sender, Self::sans(13.0), Self::ink());
-                                Self::text(ui, format!("<{}>", email.address).as_str(), Self::sans(11.5), Self::muted());
+                                Self::text(
+                                    ui,
+                                    format!("<{}>", email.address).as_str(),
+                                    Self::sans(11.5),
+                                    Self::muted(),
+                                );
                                 Self::text(ui, email.time, Self::sans(11.5), Self::muted());
                             });
                         });
                         ui.add_space(25.0);
                         ui.horizontal(|ui| {
                             ui.add_space(34.0);
-                            Self::text(ui, email.subject, Self::serif(21.0), Color32::from_rgb(26, 25, 22));
+                            Self::text(
+                                ui,
+                                email.subject,
+                                Self::serif(21.0),
+                                Color32::from_rgb(26, 25, 22),
+                            );
                         });
                         ui.add_space(21.0);
                         for paragraph in email.body {
@@ -270,8 +372,12 @@ impl MissiveApp {
                                     Vec2::new((ui.available_width() - 54.0).max(100.0), 1.0),
                                     Layout::top_down(Align::Min),
                                     |ui| {
-                                        ui.label(RichText::new(*paragraph).font(Self::serif(14.0))
-                                            .color(Color32::from_rgb(31, 29, 25)).line_height(Some(20.0)));
+                                        ui.label(
+                                            RichText::new(*paragraph)
+                                                .font(Self::serif(14.0))
+                                                .color(Color32::from_rgb(31, 29, 25))
+                                                .line_height(Some(20.0)),
+                                        );
                                     },
                                 );
                             });
@@ -286,24 +392,33 @@ impl MissiveApp {
                     });
                 }
                 let available = ui.available_height();
-                if available > 0.0 { ui.add_space((available - 52.0).max(0.0)); }
+                if available > 0.0 {
+                    ui.add_space((available - 52.0).max(0.0));
+                }
                 ui.painter().line_segment(
-                    [Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                     Pos2::new(ui.min_rect().right(), ui.cursor().top())],
+                    [
+                        Pos2::new(ui.min_rect().left(), ui.cursor().top()),
+                        Pos2::new(ui.min_rect().right(), ui.cursor().top()),
+                    ],
                     Stroke::new(0.8, Self::line()),
                 );
                 ui.horizontal(|ui| {
                     ui.add_space(28.0);
                     let editor = ui.add_sized(
                         Vec2::new(ui.available_width() - 42.0, 42.0),
-                        egui::TextEdit::singleline(&mut self.reply).font(Self::sans(12.0))
-                            .text_color(Self::ink()).hint_text("reply...").frame(false),
+                        egui::TextEdit::singleline(&mut self.reply)
+                            .font(Self::sans(12.0))
+                            .text_color(Self::ink())
+                            .hint_text("reply...")
+                            .frame(false),
                     );
                     if editor.lost_focus()
                         && ui.input(|i| i.key_pressed(egui::Key::Enter))
                         && !self.reply.trim().is_empty()
                     {
-                        self.notice = Some("Reply saved as a local draft (mail is not connected).".to_string());
+                        self.notice = Some(
+                            "Reply saved as a local draft (mail is not connected).".to_string(),
+                        );
                         self.reply.clear();
                     }
                 });
@@ -314,17 +429,24 @@ impl MissiveApp {
 
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let screen = ctx.input(|i| i.viewport().inner_rect).unwrap_or_else(|| ctx.screen_rect());
+        let screen = ctx
+            .input(|i| i.viewport().inner_rect)
+            .unwrap_or_else(|| ctx.screen_rect());
         let window = ctx.input(|i| i.viewport().outer_rect).unwrap_or(screen);
         let _ = window;
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(Color32::from_rgb(247, 246, 239)).inner_margin(Margin::symmetric(0, 0)))
+            .frame(
+                Frame::new()
+                    .fill(Color32::from_rgb(247, 246, 239))
+                    .inner_margin(Margin::symmetric(0, 0)),
+            )
             .show(ctx, |ui| {
                 let available = ui.available_rect_before_wrap();
                 let app_width = (available.width() - 48.0).min(1120.0);
                 let app_height = (available.height() - 44.0).min(590.0);
-                let app_rect = Rect::from_center_size(available.center(), Vec2::new(app_width, app_height));
+                let app_rect =
+                    Rect::from_center_size(available.center(), Vec2::new(app_width, app_height));
 
                 ui.allocate_ui_at_rect(app_rect, |ui| {
                     Frame::new()
@@ -332,22 +454,31 @@ impl eframe::App for MissiveApp {
                         .stroke(Stroke::new(1.0, Color32::from_rgb(235, 232, 222)))
                         .corner_radius(16.0)
                         .shadow(egui::Shadow {
-                            offset: [0, 12], blur: 28, spread: 1,
+                            offset: [0, 12],
+                            blur: 28,
+                            spread: 1,
                             color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
                         })
                         .inner_margin(Margin::ZERO)
                         .show(ui, |ui| {
                             let title_rect = Rect::from_min_size(
-                                ui.min_rect().min, Vec2::new(ui.available_width(), 55.0),
+                                ui.min_rect().min,
+                                Vec2::new(ui.available_width(), 55.0),
                             );
-                            let drag = ui.interact(title_rect, Id::new("window_drag_region"), Sense::click_and_drag());
+                            let drag = ui.interact(
+                                title_rect,
+                                Id::new("window_drag_region"),
+                                Sense::click_and_drag(),
+                            );
                             if drag.drag_started() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                             }
                             self.draw_title_bar(ctx, ui);
                             ui.painter().line_segment(
-                                [Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                                 Pos2::new(ui.min_rect().right(), ui.cursor().top())],
+                                [
+                                    Pos2::new(ui.min_rect().left(), ui.cursor().top()),
+                                    Pos2::new(ui.min_rect().right(), ui.cursor().top()),
+                                ],
                                 Stroke::new(0.8, Self::line()),
                             );
                             ui.allocate_ui_with_layout(
@@ -355,7 +486,8 @@ impl eframe::App for MissiveApp {
                                 Layout::left_to_right(Align::Min),
                                 |ui| {
                                     ui.add_space(20.0);
-                                    let list_width = (ui.available_width() * 0.34).clamp(260.0, 330.0);
+                                    let list_width =
+                                        (ui.available_width() * 0.34).clamp(260.0, 330.0);
                                     ui.allocate_ui_with_layout(
                                         Vec2::new(list_width, ui.available_height()),
                                         Layout::top_down(Align::Min),
@@ -363,7 +495,10 @@ impl eframe::App for MissiveApp {
                                     );
                                     ui.add_space(25.0);
                                     ui.allocate_ui_with_layout(
-                                        Vec2::new(ui.available_width() - 20.0, ui.available_height() - 18.0),
+                                        Vec2::new(
+                                            ui.available_width() - 20.0,
+                                            ui.available_height() - 18.0,
+                                        ),
                                         Layout::top_down(Align::Min),
                                         |ui| self.draw_reading_pane(ui),
                                     );
@@ -388,10 +523,14 @@ fn main() -> eframe::Result<()> {
             .with_resizable(true),
         ..Default::default()
     };
-    eframe::run_native("Missive", options, Box::new(|cc| {
-        cc.egui_ctx.set_visuals(egui::Visuals::light());
-        Ok(Box::new(MissiveApp::default()))
-    }))
+    eframe::run_native(
+        "Missive",
+        options,
+        Box::new(|cc| {
+            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            Ok(Box::new(MissiveApp::default()))
+        }),
+    )
 }
 
 #[cfg(test)]
