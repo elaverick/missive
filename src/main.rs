@@ -483,18 +483,22 @@ impl MissiveApp {
                     }
                 }
             });
+        // Fade only the last part of the list. Keep the overlay subtle and
+        // finely stepped so it blends into the paper instead of forming a
+        // visible opaque strip at the bottom of the pane.
         let viewport = list_output.inner_rect;
-        let fade_height = 58.0;
-        let band_height = fade_height / 14.0;
+        let fade_height = 42.0;
+        let band_count = 24;
+        let band_height = fade_height / band_count as f32;
         let fade_painter = ui.painter().with_clip_rect(viewport);
-        for band in 0..14 {
-            let amount = (band + 1) as f32 / 14.0;
-            let alpha = (amount.powf(1.7) * 238.0) as u8;
+        for band in 0..band_count {
+            let amount = (band + 1) as f32 / band_count as f32;
+            let alpha = (amount.powf(2.2) * 150.0) as u8;
             let top = viewport.bottom() - fade_height + band as f32 * band_height;
             fade_painter.rect_filled(
                 Rect::from_min_max(
                     Pos2::new(viewport.left(), top),
-                    Pos2::new(viewport.right(), top + band_height + 0.5),
+                    Pos2::new(viewport.right(), top + band_height + 0.25),
                 ),
                 0.0,
                 Color32::from_rgba_unmultiplied(253, 251, 242, alpha),
