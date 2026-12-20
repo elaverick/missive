@@ -108,7 +108,22 @@ jobs:
               exit 1
             fi
 
+            # Default state: keep the pointer outside the window so the
+            # status dot is shown and the pane scrollbars remain hidden.
+            xdotool mousemove --sync 0 0
+            sleep 0.3
             import -window "$window_id" artifacts/missive-ui.png
+
+            # Hover the status dot to reveal the three window controls.
+            xdotool mousemove --sync 1084 119
+            sleep 0.45
+            import -window "$window_id" artifacts/missive-controls-hover.png
+
+            # Hover the compact search affordance to capture its eased expansion.
+            xdotool mousemove --sync 910 119
+            sleep 0.55
+            import -window "$window_id" artifacts/missive-search-hover.png
+
             dimensions=$(identify -format "%wx%h" artifacts/missive-ui.png)
             colors=$(identify -format "%k" artifacts/missive-ui.png)
             body_colors=$(convert artifacts/missive-ui.png -crop 1200x660+0+80 +repage -format "%k" info:)
@@ -116,6 +131,10 @@ jobs:
             test "$dimensions" = "1200x760"
             test "$colors" -gt 100
             test "$body_colors" -gt 50
+            for capture in artifacts/missive-controls-hover.png artifacts/missive-search-hover.png; do
+              capture_colors=$(identify -format "%k" "$capture")
+              test "$capture_colors" -gt 100
+            done
 
             kill "$app_pid" 2>/dev/null || true
             wait "$app_pid" 2>/dev/null || true
@@ -125,6 +144,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: missive-ui-screenshot
-          path: artifacts/missive-ui.png
+          path: artifacts/*.png
           if-no-files-found: error
           retention-days: 14
