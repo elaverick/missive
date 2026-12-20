@@ -125,13 +125,8 @@ impl MissiveApp {
         response.clicked()
     }
 
-    fn window_control_button(
-        ui: &mut egui::Ui,
-        control: WindowControl,
-        maximized: bool,
-    ) -> bool {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(40.0, 36.0), Sense::click());
+    fn window_control_button(ui: &mut egui::Ui, control: WindowControl, maximized: bool) -> bool {
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 36.0), Sense::click());
 
         if response.hovered() {
             let background = if matches!(control, WindowControl::Close) {
@@ -165,14 +160,9 @@ impl MissiveApp {
                 );
             }
             WindowControl::Maximize if maximized => {
-                let back = Rect::from_center_size(
-                    center + Vec2::new(-2.0, -2.0),
-                    Vec2::splat(12.0),
-                );
-                let front = Rect::from_center_size(
-                    center + Vec2::new(2.0, 2.0),
-                    Vec2::splat(12.0),
-                );
+                let back =
+                    Rect::from_center_size(center + Vec2::new(-2.0, -2.0), Vec2::splat(12.0));
+                let front = Rect::from_center_size(center + Vec2::new(2.0, 2.0), Vec2::splat(12.0));
                 Self::draw_outline(painter, back, stroke);
                 Self::draw_outline(painter, front, stroke);
             }
