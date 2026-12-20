@@ -23,9 +23,9 @@ The directory contains `archive.sqlite3` and the sharded `blobs` directory.
 ## Run and verify
 
 ```sh
-cargo run
-cargo test --all-targets
-cargo build --release
+cargo run --locked
+cargo test --all-targets --locked
+cargo build --release --locked
 ```
 
 Maintenance operations are exposed separately from message ingestion: FTS rebuild/optimization, SQLite integrity checks, vacuuming and orphan-blob collection.
