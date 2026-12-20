@@ -131,7 +131,7 @@ jobs:
 
             # Open the add-account dialog from the link action near the lower
             # portion of the accounts content.
-            xdotool mousemove --sync 270 420 click 1
+            xdotool mousemove --sync 270 400 click 1
             sleep 0.35
             import -window "$window_id" artifacts/missive-settings-account-dialog.png
             xdotool key Escape
@@ -143,6 +143,13 @@ jobs:
             xdotool mousemove --sync 86 212 click 1
             sleep 0.25
             import -window "$window_id" artifacts/missive-settings-reading-type.png
+
+            # Toggle dark appearance and capture the alternate palette.
+            xdotool mousemove --sync 260 384 click 1
+            sleep 0.35
+            xdotool mousemove --sync 0 0
+            import -window "$window_id" artifacts/missive-settings-dark-mode.png
+
             xdotool mousemove --sync 86 248 click 1
             sleep 0.25
             import -window "$window_id" artifacts/missive-settings-flow-archive.png
