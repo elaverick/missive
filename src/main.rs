@@ -829,8 +829,9 @@ impl MissiveApp {
 
         if self.account_dialog_open {
             let mut open = self.account_dialog_open;
-            egui::Window::new("Account")
+            egui::Window::new("")
                 .id(Id::new("account_configuration_dialog"))
+                .title_bar(false)
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
@@ -844,18 +845,28 @@ impl MissiveApp {
                             blur: 28,
                             spread: 1,
                             color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
-                        }),
+                        })
+                        .inner_margin(Margin::same(18)),
                 )
                 .fixed_size(Vec2::new(390.0, 430.0))
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ui.ctx(), |ui| {
+                    ui.horizontal(|ui| {
+                        Self::text(ui, "Account", Self::serif(19.0), Self::ink());
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if Self::action_button(ui, "×") {
+                                self.account_dialog_open = false;
+                            }
+                        });
+                    });
+                    ui.add_space(4.0);
                     Self::text(
                         ui,
                         "Connect and configure an existing mailbox.",
                         Self::sans(11.5),
                         Self::muted(),
                     );
-                    ui.add_space(12.0);
+                    ui.add_space(14.0);
                     Self::text(ui, "account type", Self::sans(11.0), Self::ink());
                     egui::ComboBox::from_id_salt("account_type")
                         .selected_text(&self.account_type)
@@ -1061,7 +1072,7 @@ impl MissiveApp {
         }
         Self::text(
             ui,
-            "The dark appearance preference is stored locally in this UI preview.",
+            "The dark appearance preference applies in this preview; it is not yet saved across restarts.",
             Self::sans(11.0),
             Self::faint(),
         );
