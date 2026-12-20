@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -42,34 +42,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Resolve dependency lockfile for this build
-        run: cargo generate-lockfile
-
       - name: Run tests
         run: cargo test --all-targets --locked
 
       - name: Build release application
         run: cargo build --release --locked
-
-      - name: Upload resolved Cargo lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: resolved-cargo-lock-${{ matrix.os }}
-          path: Cargo.lock
-          retention-days: 7
-
-      - name: Commit resolved Cargo lockfile
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- Cargo.lock; then
-            echo "Cargo.lock is already current."
-            exit 0
-          fi
-          git add Cargo.lock
-          git commit -m "Update Cargo.lock for Microsoft Graph"
-          git push origin HEAD:main
 
   visual-smoke:
     name: Capture desktop UI screenshot
@@ -89,9 +66,6 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
-
-      - name: Resolve dependency lockfile for this build
-        run: cargo generate-lockfile
 
       - name: Build release application
         run: cargo build --release --locked
