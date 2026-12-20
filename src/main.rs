@@ -1036,12 +1036,18 @@ impl MissiveApp {
         ui.add_space(16.0);
         Self::text(ui, "Reading preview", Self::sans(11.5), Self::muted());
         ui.add_space(8.0);
+        let preview_size = match self.reading_size.as_str() {
+            "Small" => 18.0,
+            "Large" => 24.0,
+            "Extra large" => 27.0,
+            _ => 21.0,
+        };
         ui.label(
             RichText::new("A quieter way to read.")
                 .font(if self.reading_font == "Serif" {
-                    Self::serif(21.0)
+                    Self::serif(preview_size)
                 } else {
-                    Self::sans(21.0)
+                    Self::sans(preview_size)
                 })
                 .color(Self::ink()),
         );
@@ -1306,6 +1312,22 @@ impl MissiveApp {
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
         let email = &EMAILS[self.selected];
+        let reading_body_size = match self.reading_size.as_str() {
+            "Small" => 12.0,
+            "Large" => 15.0,
+            "Extra large" => 17.0,
+            _ => 13.0,
+        };
+        let reading_body_font = if self.reading_font == "Serif" {
+            Self::serif(reading_body_size)
+        } else {
+            Self::sans(reading_body_size)
+        };
+        let reading_subject_font = if self.reading_font == "Serif" {
+            Self::serif(21.0)
+        } else {
+            Self::sans(21.0)
+        };
         let pane_size = ui.available_size();
         let pane_bounds = ui.available_rect_before_wrap();
         let inner = Frame::new()
@@ -1405,7 +1427,7 @@ impl MissiveApp {
                                     Self::text(
                                         ui,
                                         email.subject,
-                                        Self::serif(21.0),
+                                        reading_subject_font.clone(),
                                         Self::ink(),
                                     );
                                 });
@@ -1422,9 +1444,9 @@ impl MissiveApp {
                                             |ui| {
                                                 ui.label(
                                                     RichText::new(*paragraph)
-                                                        .font(Self::serif(13.0))
+                                                        .font(reading_body_font.clone())
                                                         .color(Self::ink())
-                                                        .line_height(Some(19.0)),
+                                                        .line_height(Some(reading_body_size * 1.46)),
                                                 );
                                             },
                                         );
