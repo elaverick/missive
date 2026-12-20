@@ -29,6 +29,13 @@ const EMAILS: &[Email] = &[
     Email { sender: "the archive", subject: "monthly collection notes", preview: "this month's additions to the reference collection...", date: "27 oct", address: "notes@archive.example", time: "27 Oct, 08:16", body: &["This month's additions to the reference collection are now catalogued.", "The Archive"], unread: false },
 ];
 
+#[derive(Clone, Copy)]
+enum WindowControl {
+    Close,
+    Maximize,
+    Minimize,
+}
+
 struct MissiveApp {
     selected: usize,
     section: &'static str,
@@ -118,37 +125,86 @@ impl MissiveApp {
         response.clicked()
     }
 
-    fn window_control_button(ui: &mut egui::Ui, glyph: &str, close_button: bool) -> bool {
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(36.0, 32.0), Sense::click());
+    fn window_control_button(
+        ui: &mut egui::Ui,
+        control: WindowControl,
+        maximized: bool,
+    ) -> bool {
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(40.0, 36.0), Sense::click());
 
-        let background = if response.hovered() {
-            if close_button {
+        if response.hovered() {
+            let background = if matches!(control, WindowControl::Close) {
                 Color32::from_rgb(190, 72, 61)
             } else {
                 Color32::from_rgb(240, 237, 227)
-            }
-        } else {
-            Color32::TRANSPARENT
-        };
-        if background != Color32::TRANSPARENT {
+            };
             ui.painter().rect_filled(rect, 5.0, background);
         }
 
-        let foreground = if close_button && response.hovered() {
+        let foreground = if matches!(control, WindowControl::Close) && response.hovered() {
             Color32::WHITE
         } else if response.hovered() {
             Self::ink()
         } else {
             Self::muted()
         };
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            glyph,
-            Self::sans(17.0),
-            foreground,
-        );
+        let stroke = Stroke::new(1.6, foreground);
+        let center = rect.center();
+        let painter = ui.painter();
+
+        match control {
+            WindowControl::Close => {
+                painter.line_segment(
+                    [center + Vec2::new(-5.5, -5.5), center + Vec2::new(5.5, 5.5)],
+                    stroke,
+                );
+                painter.line_segment(
+                    [center + Vec2::new(5.5, -5.5), center + Vec2::new(-5.5, 5.5)],
+                    stroke,
+                );
+            }
+            WindowControl::Maximize if maximized => {
+                let back = Rect::from_center_size(
+                    center + Vec2::new(-2.0, -2.0),
+                    Vec2::splat(12.0),
+                );
+                let front = Rect::from_center_size(
+                    center + Vec2::new(2.0, 2.0),
+                    Vec2::splat(12.0),
+                );
+                Self::draw_outline(painter, back, stroke);
+                Self::draw_outline(painter, front, stroke);
+            }
+            WindowControl::Maximize => {
+                Self::draw_outline(
+                    painter,
+                    Rect::from_center_size(center, Vec2::splat(14.0)),
+                    stroke,
+                );
+            }
+            WindowControl::Minimize => {
+                painter.line_segment(
+                    [
+                        Pos2::new(center.x - 6.0, center.y + 5.0),
+                        Pos2::new(center.x + 6.0, center.y + 5.0),
+                    ],
+                    stroke,
+                );
+            }
+        }
         response.clicked()
+    }
+
+    fn draw_outline(painter: &egui::Painter, rect: Rect, stroke: Stroke) {
+        let top_left = rect.left_top();
+        let top_right = rect.right_top();
+        let bottom_left = rect.left_bottom();
+        let bottom_right = rect.right_bottom();
+        painter.line_segment([top_left, top_right], stroke);
+        painter.line_segment([top_right, bottom_right], stroke);
+        painter.line_segment([bottom_right, bottom_left], stroke);
+        painter.line_segment([bottom_left, top_left], stroke);
     }
 
     fn draw_title_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -198,16 +254,16 @@ impl MissiveApp {
                 );
                 ui.add_space(5.0);
 
-                if Self::window_control_button(ui, "×", true) {
+                if Self::window_control_button(ui, WindowControl::Close, false) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
 
                 let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
-                if Self::window_control_button(ui, if maximized { "❐" } else { "□" }, false) {
+                if Self::window_control_button(ui, WindowControl::Maximize, maximized) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                 }
 
-                if Self::window_control_button(ui, "—", false) {
+                if Self::window_control_button(ui, WindowControl::Minimize, false) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                 }
 
