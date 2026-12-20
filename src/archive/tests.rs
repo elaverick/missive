@@ -107,6 +107,57 @@ fn rfc822_parser_unfolds_headers_and_extracts_the_text_body() {
     assert_eq!(parsed.body, "Hello there.");
 }
 
+
+#[test]
+fn raw_mime_ingestion_extracts_participants_body_and_binary_attachments() {
+    let root = temporary_root();
+    let mut archive = Archive::open_in_memory(root.join("blobs")).unwrap();
+    let raw = concat!(
+        "From: Clara Vance <clara@fieldwork.studio>\r\n",
+        "To: Julian Vance <j.vance@archival.net>\r\n",
+        "Cc: Studio Group: editor@example.test, archive@example.test;\r\n",
+        "Subject: MIME archive study\r\n",
+        "Message-ID: <mime-study@example.test>\r\n",
+        "Date: Thu, 12 Nov 2026 16:18:00 +0000\r\n",
+        "MIME-Version: 1.0\r\n",
+        "Content-Type: multipart/mixed; boundary=boundary42\r\n",
+        "\r\n",
+        "--boundary42\r\n",
+        "Content-Type: text/plain; charset=UTF-8\r\n",
+        "Content-Transfer-Encoding: quoted-printable\r\n",
+        "\r\n",
+        "The eastern approach is ready.\r\n",
+        "--boundary42\r\n",
+        "Content-Type: application/octet-stream; name=study.bin\r\n",
+        "Content-Disposition: attachment; filename=study.bin\r\n",
+        "Content-Transfer-Encoding: base64\r\n",
+        "\r\n",
+        "AQIDBA==\r\n",
+        "--boundary42--\r\n"
+    ).as_bytes();
+    archive.ingest_mime(raw, true, vec![("folder".into(), "inbox".into())]).unwrap();
+
+    let messages = archive.list_messages().unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].subject, "MIME archive study");
+    assert_eq!(messages[0].sender_address, "clara@fieldwork.studio");
+    assert_eq!(messages[0].body_text, "The eastern approach is ready.");
+    assert_eq!(messages[0].display_time, "12 Nov, 16:18");
+
+    let participant_count: i64 = archive.connection.query_row(
+        "SELECT count(*) FROM participants WHERE role='cc'", [], |row| row.get(0)
+    ).unwrap();
+    assert_eq!(participant_count, 2);
+    let (sha, filename): (String, String) = archive.connection.query_row(
+        "SELECT sha256, filename FROM attachments LIMIT 1", [], |row| Ok((row.get(0)?, row.get(1)?))
+    ).unwrap();
+    assert_eq!(filename, "study.bin");
+    assert_eq!(archive.read_blob(&sha).unwrap(), vec![1, 2, 3, 4]);
+    assert_eq!(archive.read_raw_message("<mime-study@example.test>").unwrap().as_slice(), raw);
+    assert_eq!(archive.search(&SearchQuery::parse("eastern approach")).unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(root);
+}
+
 #[test]
 fn thread_key_uses_the_oldest_references_identifier() {
     let refs = vec!["<root@example.test>".into(), "<parent@example.test>".into()];
