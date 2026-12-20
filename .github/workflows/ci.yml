@@ -198,7 +198,7 @@ jobs:
 
             capture_inbox() {
               local appearance="$1"
-              local log_file="/tmp/missive-inbox-\${appearance}.log"
+              local log_file="/tmp/missive-inbox-${appearance}.log"
               local window_id=""
 
               if [ "$appearance" = "dark" ]; then
@@ -211,7 +211,7 @@ jobs:
               for attempt in $(seq 1 60); do
                 if ! kill -0 "$app_pid" 2>/dev/null; then
                   cat "$log_file"
-                  echo "Missive \${appearance} inbox exited before creating its window."
+                  echo "Missive ${appearance} inbox exited before creating its window."
                   exit 1
                 fi
                 window_id=$(xdotool search --onlyvisible --name "^Missive$" 2>/dev/null | head -n 1 || true)
@@ -223,20 +223,20 @@ jobs:
 
               if [ -z "$window_id" ]; then
                 cat "$log_file"
-                echo "Missive \${appearance} inbox window did not appear."
+                echo "Missive ${appearance} inbox window did not appear."
                 exit 1
               fi
 
               sleep 1.5
               xdotool mousemove --sync 0 0
               sleep 0.25
-              import -window "$window_id" "artifacts/missive-inbox-\${appearance}-no-scrollbar.png"
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-no-scrollbar.png"
 
               # Hover the right edge of the selected first row. This reveals
               # the scrollbar without changing the selected-row treatment.
               xdotool mousemove --sync 342 135
               sleep 0.5
-              import -window "$window_id" "artifacts/missive-inbox-\${appearance}-scrollbar.png"
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-scrollbar.png"
 
               kill "$app_pid" 2>/dev/null || true
               wait "$app_pid" 2>/dev/null || true
@@ -246,34 +246,34 @@ jobs:
             capture_inbox dark
 
             for appearance in light dark; do
-              no_bar="artifacts/missive-inbox-\${appearance}-no-scrollbar.png"
-              with_bar="artifacts/missive-inbox-\${appearance}-scrollbar.png"
+              no_bar="artifacts/missive-inbox-${appearance}-no-scrollbar.png"
+              with_bar="artifacts/missive-inbox-${appearance}-scrollbar.png"
               test "$(identify -format "%wx%h" "$no_bar")" = "1200x760"
               test "$(identify -format "%wx%h" "$with_bar")" = "1200x760"
 
               # The date text crop must be pixel-identical with and without
               # the scrollbar, proving that its layout does not jump.
               date_diff=$(compare -metric AE -crop 58x18+280+108 "$no_bar" "$with_bar" null: 2>&1 || true)
-              date_diff_value=\${date_diff%% *}
-              echo "\${appearance} date-label pixel changes: $date_diff_value"
+              date_diff_value=${date_diff%% *}
+              echo "${appearance} date-label pixel changes: $date_diff_value"
               test "$date_diff_value" -eq 0
 
               # The scrollbar must actually appear in the right-hand gutter.
               gutter_diff=$(compare -metric AE -crop 14x420+336+150 "$no_bar" "$with_bar" null: 2>&1 || true)
-              gutter_diff_value=\${gutter_diff%% *}
-              echo "\${appearance} scrollbar gutter pixel changes: $gutter_diff_value"
+              gutter_diff_value=${gutter_diff%% *}
+              echo "${appearance} scrollbar gutter pixel changes: $gutter_diff_value"
               test "$gutter_diff_value" -gt 50
 
               # The visible track must exactly match the surrounding paper.
               track_pixel=$(convert "$with_bar" -format "%[pixel:p{342,690}]" info:)
               paper_pixel=$(convert "$with_bar" -format "%[pixel:p{380,690}]" info:)
-              echo "\${appearance} scrollbar track=$track_pixel paper=$paper_pixel"
+              echo "${appearance} scrollbar track=$track_pixel paper=$paper_pixel"
               test "$track_pixel" = "$paper_pixel"
             done
 
             # The selected dark-mode row stays dark, while its sender text
             # remains light enough to read against it.
-            selected_pixel=$(convert artifacts/missive-inbox-dark-scrollbar.png -format "%[pixel:p{330,160}]" info:)
+            selected_pixel=$(convert artifacts/missive-inbox-dark-scrollbar.png -format "%[pixel:p{330,164}]" info:)
             sender_brightness=$(convert artifacts/missive-inbox-dark-scrollbar.png -crop 150x18+42+109 +repage -colorspace gray -format "%[fx:maxima]" info:)
             echo "Dark selection fill=$selected_pixel; sender text maximum brightness=$sender_brightness"
             test "$selected_pixel" = "srgb(48,49,47)"
