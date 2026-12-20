@@ -108,6 +108,22 @@ impl MissiveApp {
         ui.label(RichText::new(text).font(font).color(color));
     }
 
+    fn sender_display_name(sender: &str) -> String {
+        sender
+            .split_whitespace()
+            .map(|word| {
+                let mut characters = word.chars();
+                match characters.next() {
+                    Some(first) => {
+                        format!("{}{}", first.to_uppercase(), characters.as_str())
+                    }
+                    None => String::new(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     fn action_button(ui: &mut egui::Ui, label: &str) -> bool {
         let response = ui.add(
             egui::Button::new(
@@ -556,19 +572,26 @@ impl MissiveApp {
                             .scroll_bar_visibility(scrollbar_visibility)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                ui.add_space(38.0);
+                                ui.add_space(34.0);
                                 ui.horizontal(|ui| {
                                     ui.add_space(34.0);
-                                    ui.vertical(|ui| {
-                                        Self::text(ui, email.sender, Self::sans(13.0), Self::ink());
-                                        Self::text(
-                                            ui,
-                                            format!("<{}>", email.address).as_str(),
-                                            Self::sans(11.5),
-                                            Self::muted(),
-                                        );
-                                        Self::text(ui, email.time, Self::sans(11.5), Self::muted());
-                                    });
+                                    Self::text(
+                                        ui,
+                                        Self::sender_display_name(email.sender).as_str(),
+                                        Self::sans(13.0),
+                                        Self::ink(),
+                                    );
+                                    ui.add_space(4.0);
+                                    Self::text(
+                                        ui,
+                                        format!("<{}>", email.address).as_str(),
+                                        Self::sans(11.5),
+                                        Self::muted(),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    ui.add_space(34.0);
+                                    Self::text(ui, email.time, Self::sans(11.5), Self::muted());
                                 });
                                 ui.add_space(26.0);
                                 ui.horizontal(|ui| {
@@ -586,16 +609,16 @@ impl MissiveApp {
                                         ui.add_space(34.0);
                                         ui.allocate_ui_with_layout(
                                             Vec2::new(
-                                                (ui.available_width() - 58.0).max(100.0),
+                                                (ui.available_width() - 34.0).max(100.0),
                                                 1.0,
                                             ),
                                             Layout::top_down(Align::Min),
                                             |ui| {
                                                 ui.label(
                                                     RichText::new(*paragraph)
-                                                        .font(Self::serif(14.0))
+                                                        .font(Self::serif(13.0))
                                                         .color(Color32::from_rgb(31, 29, 25))
-                                                        .line_height(Some(20.0)),
+                                                        .line_height(Some(19.0)),
                                                 );
                                             },
                                         );
