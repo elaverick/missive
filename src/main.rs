@@ -834,6 +834,18 @@ impl MissiveApp {
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
+                .frame(
+                    Frame::new()
+                        .fill(Self::paper())
+                        .stroke(Stroke::new(0.8, Self::line()))
+                        .corner_radius(12.0)
+                        .shadow(egui::Shadow {
+                            offset: [0, 8],
+                            blur: 28,
+                            spread: 1,
+                            color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
+                        }),
+                )
                 .fixed_size(Vec2::new(390.0, 430.0))
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ui.ctx(), |ui| {
