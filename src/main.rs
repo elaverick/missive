@@ -134,7 +134,7 @@ impl Default for MissiveApp {
             quiet_hours_end: "08:00".to_string(),
             reading_font: "Serif".to_string(),
             reading_size: "Default".to_string(),
-            dark_mode: false,
+            dark_mode: std::env::var_os("MISSIVE_DARK_PREVIEW").is_some(),
             flow_auto_archive: false,
             privacy_notice: None,
         }
@@ -1239,18 +1239,32 @@ impl MissiveApp {
     }
 
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
-        // Keep the scrollbar visually separate from the message cards.
-        // The right inset creates a quiet gutter, while the narrow rounded
-        // handle reads as a single pill rather than a hard-edged track.
-        ui.spacing_mut().scroll = egui::style::ScrollStyle {
-            floating: false,
-            bar_width: 5.0,
-            bar_outer_margin: 6.0,
-            bar_inner_margin: 5.0,
-            ..egui::style::ScrollStyle::solid()
-        };
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
-        ui.visuals_mut().widgets.noninteractive.corner_radius = egui::CornerRadius::same(4);
+        // A floating scrollbar keeps the message rows at a constant width,
+        // so date labels never jump when the scrollbar appears. Its track is
+        // painted in the list's paper colour, leaving only a quiet pill handle.
+        let mut scroll_style = egui::style::ScrollStyle::floating();
+        scroll_style.bar_width = 5.0;
+        scroll_style.floating_width = 5.0;
+        scroll_style.bar_outer_margin = 12.0;
+        scroll_style.foreground_color = true;
+        scroll_style.dormant_background_opacity = 1.0;
+        scroll_style.active_background_opacity = 1.0;
+        scroll_style.interact_background_opacity = 1.0;
+        scroll_style.dormant_handle_opacity = 0.72;
+        scroll_style.active_handle_opacity = 0.82;
+        scroll_style.interact_handle_opacity = 1.0;
+        ui.spacing_mut().scroll = scroll_style;
+
+        let visuals = ui.visuals_mut();
+        visuals.extreme_bg_color = Self::paper();
+        for widget in [
+            &mut visuals.widgets.inactive,
+            &mut visuals.widgets.hovered,
+            &mut visuals.widgets.active,
+        ] {
+            widget.corner_radius = egui::CornerRadius::same(8);
+            widget.fg_stroke.color = Self::faint();
+        }
         ui.set_width(ui.available_width());
         let query = self.search.to_lowercase();
         let scrollbar_visibility = if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
@@ -1282,7 +1296,11 @@ impl MissiveApp {
                             rect.shrink2(Vec2::new(2.0, 1.0)),
                             4.0,
                             Self::fade_color(
-                                Color32::from_rgb(249, 247, 238),
+                                if self.dark_mode {
+                                    Color32::from_rgb(48, 49, 47)
+                                } else {
+                                    Color32::from_rgb(249, 247, 238)
+                                },
                                 rect.center().y,
                                 fade_start,
                                 fade_end,
@@ -1316,7 +1334,8 @@ impl MissiveApp {
                         ),
                     );
                     ui.painter().text(
-                        Pos2::new(rect.right() - 3.0, top + 1.0),
+                        // Keep metadata clear of the inset scrollbar gutter.
+                        Pos2::new(rect.right() - 22.0, top + 1.0),
                         Align2::RIGHT_TOP,
                         email.date,
                         Self::sans(11.0),
@@ -1324,7 +1343,7 @@ impl MissiveApp {
                     );
                     if email.unread {
                         ui.painter().circle_filled(
-                            Pos2::new(rect.right() - 42.0, top + 6.0),
+                            Pos2::new(rect.right() - 70.0, top + 6.0),
                             1.5,
                             Self::fade_color(
                                 Color32::from_rgb(190, 148, 130),
