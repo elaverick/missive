@@ -260,7 +260,7 @@ impl MissiveApp {
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(12.0);
+                ui.add_space(32.0);
 
                 // Reserve the same footprint in both states. The dot reveals
                 // the controls; the shared hover zone keeps them visible while
@@ -268,9 +268,9 @@ impl MissiveApp {
                 let (dot_slot, _) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
                 let dot_response =
                     ui.interact(dot_slot, Id::new("window_control_reveal"), Sense::hover());
-                let button_size = Vec2::new(32.0, 32.0);
+                let button_size = Vec2::new(28.0, 28.0);
                 let controls_zone = Rect::from_min_max(
-                    Pos2::new(dot_slot.center().x - 112.0, dot_slot.top() - 2.0),
+                    Pos2::new(dot_slot.center().x - 92.0, dot_slot.top() - 2.0),
                     Pos2::new(dot_slot.right() + 2.0, dot_slot.bottom() + 2.0),
                 );
                 let pointer_inside_zone = ctx
@@ -284,9 +284,9 @@ impl MissiveApp {
                     let close_rect =
                         Rect::from_center_size(center + Vec2::new(-18.0, 0.0), button_size);
                     let maximize_rect =
-                        Rect::from_center_size(center + Vec2::new(-52.0, 0.0), button_size);
+                        Rect::from_center_size(center + Vec2::new(-46.0, 0.0), button_size);
                     let minimize_rect =
-                        Rect::from_center_size(center + Vec2::new(-86.0, 0.0), button_size);
+                        Rect::from_center_size(center + Vec2::new(-74.0, 0.0), button_size);
                     if Self::window_control_button(ui, close_rect, WindowControl::Close, false) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -319,7 +319,7 @@ impl MissiveApp {
 
                 // Reserve the controls' hidden footprint between the status
                 // dot and search field.
-                ui.add_space(112.0);
+                ui.add_space(92.0);
                 ui.add_space(8.0);
 
                 // A compact search affordance grows leftward into a rounded
