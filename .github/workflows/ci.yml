@@ -265,8 +265,8 @@ jobs:
               test "$gutter_diff_value" -gt 50
 
               # The visible track must exactly match the surrounding paper.
-              track_pixel=$(convert "$with_bar" -format "%[pixel:p{342,620}]" info:)
-              paper_pixel=$(convert "$with_bar" -format "%[pixel:p{380,620}]" info:)
+              track_pixel=$(convert "$with_bar" -format "%[pixel:p{342,690}]" info:)
+              paper_pixel=$(convert "$with_bar" -format "%[pixel:p{380,690}]" info:)
               echo "\${appearance} scrollbar track=$track_pixel paper=$paper_pixel"
               test "$track_pixel" = "$paper_pixel"
             done
