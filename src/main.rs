@@ -211,6 +211,17 @@ impl MissiveApp {
         )
     }
 
+    fn message_hover_color(dark_mode: bool, y: f32, fade_start: f32, fade_end: f32) -> Color32 {
+        let background = if dark_mode {
+            // Keep hover restrained in dark mode and distinct from the darker
+            // selected-row treatment.
+            Color32::from_rgb(26, 27, 25)
+        } else {
+            Color32::from_rgb(250, 248, 241)
+        };
+        Self::fade_color(background, y, fade_start, fade_end)
+    }
+
     fn serif(size: f32) -> FontId {
         FontId::new(size, FontFamily::Name("serif".into()))
     }
@@ -1307,8 +1318,8 @@ impl MissiveApp {
                         ui.painter().rect_filled(
                             rect.shrink2(Vec2::new(2.0, 1.0)),
                             4.0,
-                            Self::fade_color(
-                                Color32::from_rgb(250, 248, 241),
+                            Self::message_hover_color(
+                                self.dark_mode,
                                 rect.center().y,
                                 fade_start,
                                 fade_end,
@@ -1734,6 +1745,23 @@ mod tests {
         assert!(middle > lower);
         assert!(lower > bottom);
         assert!(bottom >= 100);
+    }
+
+    #[test]
+    fn dark_message_hover_is_subtle_and_distinct_from_selection() {
+        let hover = MissiveApp::message_hover_color(true, 100.0, 100.0, 216.0);
+        let selected = Color32::from_rgb(16, 17, 16);
+        let paper = Color32::from_rgb(34, 35, 33);
+
+        assert_eq!(hover, Color32::from_rgb(26, 27, 25));
+        assert!(hover.r() > selected.r());
+        assert!(hover.r() < paper.r());
+    }
+
+    #[test]
+    fn light_message_hover_retains_its_existing_palette() {
+        let hover = MissiveApp::message_hover_color(false, 100.0, 100.0, 216.0);
+        assert_eq!(hover, Color32::from_rgb(250, 248, 241));
     }
 
     #[test]
