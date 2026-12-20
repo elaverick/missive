@@ -518,7 +518,10 @@ impl MissiveApp {
 
     fn settings_rule(ui: &mut egui::Ui) {
         ui.painter().line_segment(
-            [ui.cursor().left_top(), Pos2::new(ui.cursor().right(), ui.cursor().top())],
+            [
+                ui.cursor().left_top(),
+                Pos2::new(ui.cursor().right(), ui.cursor().top()),
+            ],
             Stroke::new(0.7, Self::line()),
         );
     }
@@ -544,11 +547,11 @@ impl MissiveApp {
             }
             let response = ui.add_sized(
                 Vec2::new(132.0, 28.0),
-                egui::Button::new(
-                    RichText::new(page)
-                        .font(Self::sans(12.5))
-                        .color(if active { Self::ink() } else { Self::muted() }),
-                )
+                egui::Button::new(RichText::new(page).font(Self::sans(12.5)).color(if active {
+                    Self::ink()
+                } else {
+                    Self::muted()
+                }))
                 .fill(Color32::TRANSPARENT)
                 .stroke(Stroke::NONE)
                 .corner_radius(3.0),
@@ -612,11 +615,8 @@ impl MissiveApp {
         Self::settings_heading(ui, "User Profile");
         ui.horizontal(|ui| {
             let (avatar, _) = ui.allocate_exact_size(Vec2::new(42.0, 42.0), Sense::hover());
-            ui.painter().rect_filled(
-                avatar,
-                9.0,
-                Color32::from_rgb(244, 241, 231),
-            );
+            ui.painter()
+                .rect_filled(avatar, 9.0, Color32::from_rgb(244, 241, 231));
             ui.painter().text(
                 avatar.center(),
                 Align2::CENTER_CENTER,
@@ -633,14 +633,51 @@ impl MissiveApp {
         });
         ui.add_space(18.0);
         Self::settings_rule(ui);
-        Self::settings_field(ui, "display name", &mut self.profile_name, self.profile_editing, false);
-        Self::settings_field(ui, "primary email", &mut self.profile_email, self.profile_editing, false);
-        Self::settings_field(ui, "signature", &mut self.profile_signature, self.profile_editing, true);
-        Self::settings_field(ui, "status", &mut self.profile_status, self.profile_editing, false);
-        Self::settings_field(ui, "timezone", &mut self.profile_timezone, self.profile_editing, false);
+        Self::settings_field(
+            ui,
+            "display name",
+            &mut self.profile_name,
+            self.profile_editing,
+            false,
+        );
+        Self::settings_field(
+            ui,
+            "primary email",
+            &mut self.profile_email,
+            self.profile_editing,
+            false,
+        );
+        Self::settings_field(
+            ui,
+            "signature",
+            &mut self.profile_signature,
+            self.profile_editing,
+            true,
+        );
+        Self::settings_field(
+            ui,
+            "status",
+            &mut self.profile_status,
+            self.profile_editing,
+            false,
+        );
+        Self::settings_field(
+            ui,
+            "timezone",
+            &mut self.profile_timezone,
+            self.profile_editing,
+            false,
+        );
         ui.add_space(16.0);
         ui.horizontal(|ui| {
-            if Self::action_button(ui, if self.profile_editing { "cancel" } else { "edit profile" }) {
+            if Self::action_button(
+                ui,
+                if self.profile_editing {
+                    "cancel"
+                } else {
+                    "edit profile"
+                },
+            ) {
                 self.profile_editing = !self.profile_editing;
             }
             if self.profile_editing && Self::action_button(ui, "save changes") {
@@ -683,7 +720,8 @@ impl MissiveApp {
                 Vec2::new(ui.available_width(), 44.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
-                    let address = format!("{} — {} ({})", account.address, account.label, account.kind);
+                    let address =
+                        format!("{} — {} ({})", account.address, account.label, account.kind);
                     Self::text(ui, &address, Self::sans(12.0), Self::ink());
                     ui.add_space(12.0);
                     Self::text(ui, "•", Self::sans(10.0), Self::faint());
@@ -706,7 +744,12 @@ impl MissiveApp {
         }
 
         ui.add_space(28.0);
-        Self::text(ui, "Default sending identity", Self::sans(11.5), Self::muted());
+        Self::text(
+            ui,
+            "Default sending identity",
+            Self::sans(11.5),
+            Self::muted(),
+        );
         ui.add_space(8.0);
         ui.allocate_ui_with_layout(
             Vec2::new(ui.available_width(), 44.0),
@@ -766,11 +809,31 @@ impl MissiveApp {
                         });
                     let input_width = ui.available_width();
                     for (label, value, hint, password) in [
-                        ("email address", &mut self.account_email, "address@domain.com", false),
+                        (
+                            "email address",
+                            &mut self.account_email,
+                            "address@domain.com",
+                            false,
+                        ),
                         ("password", &mut self.account_password, "app password", true),
-                        ("incoming server (imap)", &mut self.incoming_server, "imap.domain.com", false),
-                        ("outgoing server (smtp)", &mut self.outgoing_server, "smtp.domain.com", false),
-                        ("account label", &mut self.account_label, "e.g., archival, journal", false),
+                        (
+                            "incoming server (imap)",
+                            &mut self.incoming_server,
+                            "imap.domain.com",
+                            false,
+                        ),
+                        (
+                            "outgoing server (smtp)",
+                            &mut self.outgoing_server,
+                            "smtp.domain.com",
+                            false,
+                        ),
+                        (
+                            "account label",
+                            &mut self.account_label,
+                            "e.g., archival, journal",
+                            false,
+                        ),
                     ] {
                         ui.add_space(8.0);
                         Self::text(ui, label, Self::sans(11.0), Self::ink());
@@ -837,8 +900,18 @@ impl MissiveApp {
             .selected_text(&self.stillness_frequency)
             .width(250.0)
             .show_ui(ui, |ui| {
-                for frequency in ["Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Manually"] {
-                    ui.selectable_value(&mut self.stillness_frequency, frequency.to_string(), frequency);
+                for frequency in [
+                    "Every 5 minutes",
+                    "Every 15 minutes",
+                    "Every 30 minutes",
+                    "Hourly",
+                    "Manually",
+                ] {
+                    ui.selectable_value(
+                        &mut self.stillness_frequency,
+                        frequency.to_string(),
+                        frequency,
+                    );
                 }
             });
         ui.add_space(28.0);
@@ -847,17 +920,29 @@ impl MissiveApp {
 
         Self::text(ui, "Notifications", Self::serif(16.0), Self::ink());
         ui.add_space(10.0);
-        ui.checkbox(&mut self.notifications_enabled, "Notify me when new mail arrives");
+        ui.checkbox(
+            &mut self.notifications_enabled,
+            "Notify me when new mail arrives",
+        );
         ui.add_space(6.0);
-        ui.checkbox(&mut self.quiet_hours_enabled, "Keep notifications quiet during certain hours");
+        ui.checkbox(
+            &mut self.quiet_hours_enabled,
+            "Keep notifications quiet during certain hours",
+        );
         if self.quiet_hours_enabled {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 Self::text(ui, "From", Self::sans(11.5), Self::muted());
-                ui.add_sized(Vec2::new(90.0, 28.0), egui::TextEdit::singleline(&mut self.quiet_hours_start));
+                ui.add_sized(
+                    Vec2::new(90.0, 28.0),
+                    egui::TextEdit::singleline(&mut self.quiet_hours_start),
+                );
                 ui.add_space(12.0);
                 Self::text(ui, "until", Self::sans(11.5), Self::muted());
-                ui.add_sized(Vec2::new(90.0, 28.0), egui::TextEdit::singleline(&mut self.quiet_hours_end));
+                ui.add_sized(
+                    Vec2::new(90.0, 28.0),
+                    egui::TextEdit::singleline(&mut self.quiet_hours_end),
+                );
             });
         }
         ui.add_space(24.0);
@@ -927,7 +1012,11 @@ impl MissiveApp {
         ui.add_space(8.0);
         ui.label(
             RichText::new("A quieter way to read.")
-                .font(if self.reading_font == "Serif" { Self::serif(21.0) } else { Self::sans(21.0) })
+                .font(if self.reading_font == "Serif" {
+                    Self::serif(21.0)
+                } else {
+                    Self::sans(21.0)
+                })
                 .color(Self::ink()),
         );
         Self::text(
@@ -942,7 +1031,12 @@ impl MissiveApp {
         Self::settings_heading(ui, title);
         Self::text(ui, description, Self::sans(12.5), Self::muted());
         ui.add_space(28.0);
-        Self::text(ui, "More options will appear here.", Self::serif(16.0), Self::ink());
+        Self::text(
+            ui,
+            "More options will appear here.",
+            Self::serif(16.0),
+            Self::ink(),
+        );
         ui.add_space(8.0);
         Self::text(
             ui,
@@ -963,7 +1057,10 @@ impl MissiveApp {
         ui.add_space(28.0);
         Self::text(ui, "Inbox flow", Self::serif(16.0), Self::ink());
         ui.add_space(8.0);
-        ui.checkbox(&mut self.flow_auto_archive, "Archive messages after they are marked as read");
+        ui.checkbox(
+            &mut self.flow_auto_archive,
+            "Archive messages after they are marked as read",
+        );
         Self::text(
             ui,
             "More archive rules and retention options will be available here.",
@@ -985,10 +1082,12 @@ impl MissiveApp {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             if Self::action_button(ui, "export settings") {
-                self.privacy_notice = Some("Settings export will be available with local storage.".to_string());
+                self.privacy_notice =
+                    Some("Settings export will be available with local storage.".to_string());
             }
             if Self::action_button(ui, "view local data") {
-                self.privacy_notice = Some("No account data is stored by this interface preview.".to_string());
+                self.privacy_notice =
+                    Some("No account data is stored by this interface preview.".to_string());
             }
         });
         if let Some(message) = &self.privacy_notice {
@@ -1008,47 +1107,53 @@ impl MissiveApp {
 
     fn draw_settings(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let available = ui.available_size();
-        ui.allocate_ui_with_layout(
-            available,
-            Layout::left_to_right(Align::Min),
-            |ui| {
-                let sidebar_width = 170.0;
-                ui.allocate_ui_with_layout(
-                    Vec2::new(sidebar_width, available.y),
-                    Layout::top_down(Align::Min),
-                    |ui| {
-                        ui.add_space(26.0);
-                        for page in ["user", "accounts", "stillness", "reading & type", "flow & archive", "data & privacy"] {
-                            self.settings_nav_button(ui, page);
-                            ui.add_space(8.0);
-                        }
-                    },
-                );
-                let divider_x = ui.cursor().left();
-                ui.painter().line_segment(
-                    [Pos2::new(divider_x, ui.min_rect().top()), Pos2::new(divider_x, ui.min_rect().bottom())],
-                    Stroke::new(0.8, Self::line()),
-                );
-                ui.add_space(54.0);
-                let content_width = (ui.available_width() - 60.0).max(250.0);
-                ui.allocate_ui_with_layout(
-                    Vec2::new(content_width, available.y),
-                    Layout::top_down(Align::Min),
-                    |ui| {
-                        ui.add_space(34.0);
-                        match self.settings_page {
-                            "user" => self.draw_user_settings(ui),
-                            "accounts" => self.draw_accounts_settings(ui),
-                            "stillness" => self.draw_stillness_settings(ui),
-                            "reading & type" => self.draw_reading_settings(ui),
-                            "flow & archive" => self.draw_flow_settings(ui),
-                            "data & privacy" => self.draw_privacy_settings(ui),
-                            _ => self.draw_user_settings(ui),
-                        }
-                    },
-                );
-            },
-        );
+        ui.allocate_ui_with_layout(available, Layout::left_to_right(Align::Min), |ui| {
+            let sidebar_width = 170.0;
+            ui.allocate_ui_with_layout(
+                Vec2::new(sidebar_width, available.y),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.add_space(26.0);
+                    for page in [
+                        "user",
+                        "accounts",
+                        "stillness",
+                        "reading & type",
+                        "flow & archive",
+                        "data & privacy",
+                    ] {
+                        self.settings_nav_button(ui, page);
+                        ui.add_space(8.0);
+                    }
+                },
+            );
+            let divider_x = ui.cursor().left();
+            ui.painter().line_segment(
+                [
+                    Pos2::new(divider_x, ui.min_rect().top()),
+                    Pos2::new(divider_x, ui.min_rect().bottom()),
+                ],
+                Stroke::new(0.8, Self::line()),
+            );
+            ui.add_space(54.0);
+            let content_width = (ui.available_width() - 60.0).max(250.0);
+            ui.allocate_ui_with_layout(
+                Vec2::new(content_width, available.y),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.add_space(34.0);
+                    match self.settings_page {
+                        "user" => self.draw_user_settings(ui),
+                        "accounts" => self.draw_accounts_settings(ui),
+                        "stillness" => self.draw_stillness_settings(ui),
+                        "reading & type" => self.draw_reading_settings(ui),
+                        "flow & archive" => self.draw_flow_settings(ui),
+                        "data & privacy" => self.draw_privacy_settings(ui),
+                        _ => self.draw_user_settings(ui),
+                    }
+                },
+            );
+        });
         if self.account_dialog_open {
             // The accounts page owns the modal; redraw the small dialog when
             // the user switches away before closing it.
