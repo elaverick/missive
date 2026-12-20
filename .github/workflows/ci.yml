@@ -90,3 +90,84 @@ jobs:
 
       - name: Build release application
         run: cargo build --release
+
+
+  visual-smoke:
+    name: Capture desktop UI screenshot
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out verified source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref }}
+
+      - name: Install X11 and software-rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxkbcommon-x11-dev libgl1-mesa-dev xvfb xdotool imagemagick
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release application
+        run: cargo build --release
+
+      - name: Launch Missive and capture its window
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          xvfb-run -a -s "-screen 0 1200x760x24 -nolisten tcp" bash -euo pipefail -c '
+            export LIBGL_ALWAYS_SOFTWARE=1
+            timeout 20s cargo run --release > /tmp/missive-ui.log 2>&1 &
+            app_pid=$!
+
+            window_id=""
+            for attempt in $(seq 1 60); do
+              if ! kill -0 "$app_pid" 2>/dev/null; then
+                cat /tmp/missive-ui.log
+                exit 1
+              fi
+              window_id=$(xdotool search --onlyvisible --name "^Missive$" 2>/dev/null | head -n 1 || true)
+              if [ -n "$window_id" ]; then
+                break
+              fi
+              sleep 0.25
+            done
+
+            if [ -z "$window_id" ]; then
+              cat /tmp/missive-ui.log
+              echo "Missive window did not appear in the virtual desktop."
+              exit 1
+            fi
+
+            sleep 2
+            if grep -q "panicked at" /tmp/missive-ui.log; then
+              cat /tmp/missive-ui.log
+              exit 1
+            fi
+
+            import -window "$window_id" artifacts/missive-ui.png
+            dimensions=$(identify -format "%wx%h" artifacts/missive-ui.png)
+            colors=$(identify -format "%k" artifacts/missive-ui.png)
+            echo "Captured Missive window: $dimensions, $colors unique colours"
+            test "$dimensions" = "1200x760"
+            test "$colors" -gt 100
+
+            kill "$app_pid" 2>/dev/null || true
+            wait "$app_pid" 2>/dev/null || true
+          '
+
+      - name: Upload UI screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: missive-ui-screenshot
+          path: artifacts/missive-ui.png
+          if-no-files-found: error
+          retention-days: 14
