@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: missive-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -13,60 +17,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  format:
-    name: Format Rust sources
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-
-      - name: Apply formatting on branch pushes
-        if: github.event_name != 'pull_request'
-        run: cargo fmt --all
-
-      - name: Check formatting on pull requests
-        if: github.event_name == 'pull_request'
-        run: cargo fmt --all -- --check
-
-      - name: Generate dependency lockfile
-        if: github.event_name != 'pull_request'
-        run: cargo generate-lockfile
-
-      - name: Commit formatting and lockfile changes
-        if: github.event_name != 'pull_request'
-        run: |
-          if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add src Cargo.lock
-            git commit -m "chore: format sources and lock dependencies"
-            git push
-          fi
-
   verify:
-    name: Test and build (${{ matrix.os }})
-    needs: format
+    name: Verify (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
     steps:
-      - name: Check out verified source
+      - name: Check out source
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref }}
 
       - name: Install Linux system libraries
         if: runner.os == 'Linux'
@@ -86,23 +46,18 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run tests
-        run: cargo test --all-targets
+        run: cargo test --all-targets --locked
 
       - name: Build release application
-        run: cargo build --release
-
+        run: cargo build --release --locked
 
   visual-smoke:
     name: Capture desktop UI screenshot
     needs: verify
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - name: Check out verified source
+      - name: Check out source
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.sha || github.ref }}
 
       - name: Install X11 and software-rendering dependencies
         run: |
@@ -116,7 +71,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release application
-        run: cargo build --release
+        run: cargo build --release --locked
 
       - name: Launch Missive and capture its window
         shell: bash
@@ -125,7 +80,7 @@ jobs:
           mkdir -p artifacts
           xvfb-run -a -s "-screen 0 1200x760x24 -nolisten tcp" bash -euo pipefail -c '
             export LIBGL_ALWAYS_SOFTWARE=1
-            timeout 20s cargo run --release > /tmp/missive-ui.log 2>&1 &
+            timeout 20s cargo run --release --locked > /tmp/missive-ui.log 2>&1 &
             app_pid=$!
 
             window_id=""
