@@ -1944,22 +1944,26 @@ impl MissiveApp {
                 ui.horizontal(|ui| {
                     ui.add_space(34.0);
                     let body_height = (ui.available_height() - 70.0).max(90.0);
-                    let previous_override_text_color = ui.visuals().override_text_color;
-                    let previous_weak_text_alpha = ui.visuals().weak_text_alpha;
-                    ui.visuals_mut().override_text_color =
-                        Some(Self::compose_placeholder_color(self.dark_mode));
-                    ui.visuals_mut().weak_text_alpha = 1.0;
-                    ui.add_sized(
-                        Vec2::new((ui.available_width() - 58.0).max(100.0), body_height),
+                    let editor_size =
+                        Vec2::new((ui.available_width() - 58.0).max(100.0), body_height);
+                    let (_, editor_rect) = ui.allocate_space(editor_size);
+                    if self.compose_body.is_empty() {
+                        ui.painter().text(
+                            Pos2::new(editor_rect.left() + 5.0, editor_rect.top() + 4.0),
+                            Align2::LEFT_TOP,
+                            self.compose_placeholder,
+                            Self::serif(13.0),
+                            Self::compose_placeholder_color(self.dark_mode),
+                        );
+                    }
+                    ui.put(
+                        editor_rect,
                         egui::TextEdit::multiline(&mut self.compose_body)
                             .font(Self::serif(13.0))
                             .text_color(Self::ink())
-                            .hint_text(self.compose_placeholder)
                             .desired_rows(12)
                             .frame(false),
                     );
-                    ui.visuals_mut().override_text_color = previous_override_text_color;
-                    ui.visuals_mut().weak_text_alpha = previous_weak_text_alpha;
                 });
                 if let Some(notice) = &self.notice {
                     ui.add_space(8.0);
