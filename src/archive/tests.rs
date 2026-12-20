@@ -58,9 +58,7 @@ fn fts_search_ranks_prose_and_applies_exact_sender_and_date_filters() {
 #[test]
 fn upsert_replaces_fts_content_and_failed_ingestion_rolls_back_index_rows() {
     let root = temporary_root();
-    let database_path = root.join("archive.sqlite3");
-    let blob_root = root.join("blobs");
-    let mut archive = Archive::open(&database_path, blob_root.clone()).unwrap();
+    let mut archive = Archive::open_in_memory(root.join("blobs")).unwrap();
     let mut message = crate::archive::samples::sample_messages().remove(0);
     archive.ingest(&message).unwrap();
     assert_eq!(archive.search(&SearchQuery::parse("quietude")).unwrap().len(), 1);
@@ -169,7 +167,9 @@ fn raw_mime_ingestion_extracts_participants_body_and_binary_attachments() {
 #[test]
 fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state() {
     let root = temporary_root();
-    let mut archive = Archive::open_in_memory(root.join("blobs")).unwrap();
+    let database_path = root.join("archive.sqlite3");
+    let blob_root = root.join("blobs");
+    let mut archive = Archive::open(&database_path, blob_root.clone()).unwrap();
     let mut message = crate::archive::samples::sample_messages().remove(0);
     let message_id = message.message_id.clone();
 
