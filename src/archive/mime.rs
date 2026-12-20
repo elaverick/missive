@@ -160,13 +160,6 @@ pub(crate) fn parse_message(
     let (display_date, display_time) = display_date_time(sent_at_unix);
 
     let participants = participants_from_headers(&parsed)?;
-    let sender_text = participants.iter()
-        .filter(|participant| participant.role == ParticipantRole::From)
-        .map(|participant| match participant.display_name.as_deref() {
-            Some(name) => format!("{name} <{}>", participant.address),
-            None => participant.address.clone(),
-        }).collect::<Vec<_>>().join(", ");
-
     let mut attachments = Vec::new();
     let mut plain_text = Vec::new();
     let mut html_text = Vec::new();

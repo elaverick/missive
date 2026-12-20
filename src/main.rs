@@ -1,6 +1,4 @@
-mod archive;
-
-use archive::{Archive, MessageRecord, SearchQuery};
+use missive::archive::{Archive, MessageRecord, SearchQuery};
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
@@ -645,7 +643,7 @@ impl MissiveApp {
                     ui.painter().rect_stroke(
                         search_rect,
                         10.0,
-                        Stroke::new(0.7, Self::line()),
+                        Stroke::new(0.7_f32, Self::line()),
                         egui::StrokeKind::Inside,
                     );
                 }
@@ -653,13 +651,13 @@ impl MissiveApp {
                 let glass_center =
                     Pos2::new(search_rect.left() + 16.0, search_rect.center().y - 1.0);
                 ui.painter()
-                    .circle_stroke(glass_center, 4.5, Stroke::new(1.0, Self::muted()));
+                    .circle_stroke(glass_center, 4.5, Stroke::new(1.0_f32, Self::muted()));
                 ui.painter().line_segment(
                     [
                         glass_center + Vec2::new(3.2, 3.2),
                         glass_center + Vec2::new(7.0, 7.0),
                     ],
-                    Stroke::new(1.0, Self::muted()),
+                    Stroke::new(1.0_f32, Self::muted()),
                 );
 
                 if expansion > 0.62 {
@@ -699,7 +697,7 @@ impl MissiveApp {
                         ui.painter().rect_stroke(
                             compose_rect.shrink2(Vec2::new(1.0, 1.0)),
                             6.0,
-                            Stroke::new(0.6, Self::line()),
+                            Stroke::new(0.6_f32, Self::line()),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -739,7 +737,7 @@ impl MissiveApp {
                 ui.cursor().left_top(),
                 Pos2::new(ui.cursor().right(), ui.cursor().top()),
             ],
-            Stroke::new(0.7, Self::line()),
+            Stroke::new(0.7_f32, Self::line()),
         );
     }
 
@@ -1032,7 +1030,7 @@ impl MissiveApp {
                 .frame(
                     Frame::new()
                         .fill(Self::paper())
-                        .stroke(Stroke::new(0.8, Self::line()))
+                        .stroke(Stroke::new(0.8_f32, Self::line()))
                         .corner_radius(12.0)
                         .shadow(egui::Shadow {
                             offset: [0, 8],
@@ -1298,25 +1296,6 @@ impl MissiveApp {
         );
     }
 
-    fn draw_placeholder_settings(&mut self, ui: &mut egui::Ui, title: &str, description: &str) {
-        Self::settings_heading(ui, title);
-        Self::text(ui, description, Self::sans(12.5), Self::muted());
-        ui.add_space(28.0);
-        Self::text(
-            ui,
-            "More options will appear here.",
-            Self::serif(16.0),
-            Self::ink(),
-        );
-        ui.add_space(8.0);
-        Self::text(
-            ui,
-            "This space is reserved for the preferences that shape this part of Missive.",
-            Self::sans(11.5),
-            Self::faint(),
-        );
-    }
-
     fn draw_flow_settings(&mut self, ui: &mut egui::Ui) {
         Self::settings_heading(ui, "Flow & Archive");
         Self::text(
@@ -1404,7 +1383,7 @@ impl MissiveApp {
                     Pos2::new(divider_x, ui.min_rect().top()),
                     Pos2::new(divider_x, ui.min_rect().bottom()),
                 ],
-                Stroke::new(0.8, Self::line()),
+                Stroke::new(0.8_f32, Self::line()),
             );
             ui.add_space(54.0);
             let content_width = (ui.available_width() - 60.0).max(250.0);
@@ -1467,7 +1446,7 @@ impl MissiveApp {
             } else {
                 Color32::from_rgb(255, 254, 248)
             })
-            .stroke(Stroke::new(0.8, Self::line()))
+            .stroke(Stroke::new(0.8_f32, Self::line()))
             .corner_radius(12.0)
             .show(ui, |ui| {
                 ui.set_min_size(available);
@@ -1666,7 +1645,7 @@ impl MissiveApp {
             } else {
                 Color32::from_rgb(255, 254, 248)
             })
-            .stroke(Stroke::new(0.8, Self::line()))
+            .stroke(Stroke::new(0.8_f32, Self::line()))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
                 offset: [0, 8],
@@ -1711,7 +1690,7 @@ impl MissiveApp {
                         Pos2::new(pane_bounds.left(), toolbar_y),
                         Pos2::new(pane_bounds.right(), toolbar_y),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
 
                 let body_height = (ui.available_height() - footer_height).max(120.0);
@@ -1808,7 +1787,7 @@ impl MissiveApp {
                                 Pos2::new(pane_bounds.left(), top),
                                 Pos2::new(pane_bounds.right(), top),
                             ],
-                            Stroke::new(0.8, Self::line()),
+                            Stroke::new(0.8_f32, Self::line()),
                         );
                         ui.horizontal(|ui| {
                             ui.add_space(28.0);
@@ -1840,7 +1819,7 @@ impl MissiveApp {
                         Pos2::new(pane_bounds.left(), pane_bounds.bottom() - 1.0),
                         Pos2::new(pane_bounds.right(), pane_bounds.bottom() - 1.0),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
             });
         });
@@ -1855,7 +1834,7 @@ impl MissiveApp {
             } else {
                 Color32::from_rgb(255, 254, 248)
             })
-            .stroke(Stroke::new(0.8, Self::line()))
+            .stroke(Stroke::new(0.8_f32, Self::line()))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
                 offset: [0, 8],
@@ -1897,7 +1876,7 @@ impl MissiveApp {
                         Pos2::new(pane_bounds.left(), toolbar_y),
                         Pos2::new(pane_bounds.right(), toolbar_y),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
 
                 match toolbar.inner {
@@ -2030,7 +2009,7 @@ impl MissiveApp {
                         Pos2::new(pane_bounds.left(), rule_y),
                         Pos2::new(pane_bounds.right(), rule_y),
                     ],
-                    Stroke::new(0.8, Self::line()),
+                    Stroke::new(0.8_f32, Self::line()),
                 );
                 ui.add_space(18.0);
                 ui.horizontal(|ui| {
@@ -2070,7 +2049,7 @@ impl MissiveApp {
                     Pos2::new(pane_bounds.left(), pane_bounds.bottom() - 1.0),
                     Pos2::new(pane_bounds.right(), pane_bounds.bottom() - 1.0),
                 ],
-                Stroke::new(0.8, Self::line()),
+                Stroke::new(0.8_f32, Self::line()),
             );
         });
     }
@@ -2106,7 +2085,7 @@ impl eframe::App for MissiveApp {
                     );
                     ui.painter().line_segment(
                         [header_rect.left_bottom(), header_rect.right_bottom()],
-                        Stroke::new(0.8, Self::line()),
+                        Stroke::new(0.8_f32, Self::line()),
                     );
                     self.refresh_emails();
 
@@ -2333,21 +2312,40 @@ mod tests {
         assert_eq!(hover, Color32::from_rgb(250, 248, 241));
     }
 
+    fn seeded_sample_records() -> Vec<MessageRecord> {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let blob_root = std::env::temp_dir().join(format!(
+            "missive-ui-samples-{}-{nonce}",
+            std::process::id()
+        ));
+        let mut archive = Archive::open_in_memory(blob_root.clone()).unwrap();
+        assert_eq!(archive.seed_if_empty().unwrap(), 11);
+        let messages = archive.list_messages().unwrap();
+        drop(archive);
+        let _ = std::fs::remove_dir_all(blob_root);
+        messages
+    }
+
     #[test]
     fn sample_inbox_has_content_and_valid_selection() {
-        let messages = archive::samples::sample_messages();
-        assert!(messages.len() >= 8);
+        let messages = seeded_sample_records();
+        assert_eq!(messages.len(), 11);
         assert_eq!(messages[0].subject, "notes on silence");
-        assert_eq!(messages[0].participants[0].address, "j.benson@archival.co");
+        assert_eq!(messages[0].sender_address, "j.benson@archival.co");
         assert!(!messages.iter().any(|message| message.subject.is_empty()));
     }
 
     #[test]
     fn sample_messages_have_sender_and_body() {
-        for message in archive::samples::sample_messages() {
-            assert!(!message.participants[0].address.trim().is_empty());
+        for message in seeded_sample_records() {
+            assert!(!message.sender_address.trim().is_empty());
             assert!(!message.body_text.trim().is_empty());
-            assert!(!message.raw_mime.is_empty());
+            assert!(!message.message_id.trim().is_empty());
         }
     }
 }
