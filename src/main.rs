@@ -41,6 +41,7 @@ struct MissiveApp {
     section: &'static str,
     search_open: bool,
     search: String,
+    window_controls_open: bool,
     reply: String,
     notice: Option<String>,
 }
@@ -52,6 +53,7 @@ impl Default for MissiveApp {
             section: "inbox",
             search_open: false,
             search: String::new(),
+            window_controls_open: false,
             reply: String::new(),
             notice: None,
         }
@@ -125,8 +127,17 @@ impl MissiveApp {
         response.clicked()
     }
 
-    fn window_control_button(ui: &mut egui::Ui, control: WindowControl, maximized: bool) -> bool {
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 36.0), Sense::click());
+    fn window_control_button(
+        ui: &mut egui::Ui,
+        rect: Rect,
+        control: WindowControl,
+        maximized: bool,
+    ) -> bool {
+        let response = ui.interact(
+            rect,
+            Id::new(("window_control", control as u8)),
+            Sense::click(),
+        );
 
         if response.hovered() {
             let background = if matches!(control, WindowControl::Close) {
@@ -233,57 +244,147 @@ impl MissiveApp {
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // Keep the status dot at the far right, with three distinct,
-                // generously-sized targets immediately to its left.
                 ui.add_space(12.0);
-                let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
-                ui.painter().circle_filled(
-                    dot_rect.center(),
-                    4.0,
-                    Color32::from_rgb(222, 218, 204),
+
+                // Reserve the same footprint in both states. The dot reveals
+                // the controls; the shared hover zone keeps them visible while
+                // the pointer moves from the dot onto a button.
+                let (dot_slot, _) =
+                    ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
+                let dot_response =
+                    ui.interact(dot_slot, Id::new("window_control_reveal"), Sense::hover());
+                let button_size = Vec2::new(32.0, 32.0);
+                let controls_zone = Rect::from_min_max(
+                    Pos2::new(dot_slot.center().x - 112.0, dot_slot.top() - 2.0),
+                    Pos2::new(dot_slot.right() + 2.0, dot_slot.bottom() + 2.0),
                 );
-                ui.add_space(5.0);
+                let pointer_inside_zone = ctx
+                    .pointer_hover_pos()
+                    .is_some_and(|position| controls_zone.contains(position));
+                self.window_controls_open = dot_response.hovered()
+                    || (self.window_controls_open && pointer_inside_zone);
 
-                if Self::window_control_button(ui, WindowControl::Close, false) {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                if self.window_controls_open {
+                    let center = dot_slot.center();
+                    let close_rect = Rect::from_center_size(
+                        center + Vec2::new(-18.0, 0.0),
+                        button_size,
+                    );
+                    let maximize_rect = Rect::from_center_size(
+                        center + Vec2::new(-52.0, 0.0),
+                        button_size,
+                    );
+                    let minimize_rect = Rect::from_center_size(
+                        center + Vec2::new(-86.0, 0.0),
+                        button_size,
+                    );
+                    if Self::window_control_button(
+                        ui,
+                        close_rect,
+                        WindowControl::Close,
+                        false,
+                    ) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
 
-                let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
-                if Self::window_control_button(ui, WindowControl::Maximize, maximized) {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
-                }
+                    let maximized =
+                        ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+                    if Self::window_control_button(
+                        ui,
+                        maximize_rect,
+                        WindowControl::Maximize,
+                        maximized,
+                    ) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                    }
 
-                if Self::window_control_button(ui, WindowControl::Minimize, false) {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    if Self::window_control_button(
+                        ui,
+                        minimize_rect,
+                        WindowControl::Minimize,
+                        false,
+                    ) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    }
+                } else {
+                    ui.painter().circle_filled(
+                        dot_slot.center(),
+                        4.0,
+                        Color32::from_rgb(222, 218, 204),
+                    );
                 }
 
                 ui.add_space(8.0);
-                if self.search_open {
-                    let response = ui.add_sized(
-                        Vec2::new(130.0, 32.0),
+
+                // A compact search affordance grows leftward into a rounded
+                // input. egui's responsive boolean animation uses cubic easing.
+                let (search_anchor, _) =
+                    ui.allocate_exact_size(Vec2::new(82.0, 32.0), Sense::hover());
+                let search_probe =
+                    ui.interact(search_anchor, Id::new("search_hover"), Sense::hover());
+                let search_target = search_probe.hovered() || self.search_open;
+                let expansion = ui
+                    .ctx()
+                    .animate_bool_responsive(Id::new("search_expansion"), search_target);
+                let search_width = 82.0 + expansion * 112.0;
+                let search_rect = Rect::from_min_max(
+                    Pos2::new(search_anchor.right() - search_width, search_anchor.top()),
+                    search_anchor.right_bottom(),
+                );
+                if expansion > 0.01 {
+                    ui.painter().rect_filled(
+                        search_rect,
+                        10.0,
+                        Color32::from_rgb(249, 247, 239),
+                    );
+                    ui.painter().rect_stroke(
+                        search_rect,
+                        10.0,
+                        Stroke::new(0.7, Self::line()),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+
+                let glass_center = Pos2::new(search_rect.left() + 16.0, search_rect.center().y - 1.0);
+                ui.painter().circle_stroke(
+                    glass_center,
+                    4.5,
+                    Stroke::new(1.0, Self::muted()),
+                );
+                ui.painter().line_segment(
+                    [
+                        glass_center + Vec2::new(3.2, 3.2),
+                        glass_center + Vec2::new(7.0, 7.0),
+                    ],
+                    Stroke::new(1.0, Self::muted()),
+                );
+
+                if expansion > 0.62 {
+                    let edit_rect = Rect::from_min_max(
+                        Pos2::new(search_rect.left() + 31.0, search_rect.top() + 4.0),
+                        Pos2::new(search_rect.right() - 9.0, search_rect.bottom() - 4.0),
+                    );
+                    let edit = ui.put(
+                        edit_rect,
                         egui::TextEdit::singleline(&mut self.search)
-                            .font(Self::sans(12.0))
-                            .hint_text("search"),
+                            .font(Self::sans(11.5))
+                            .text_color(Self::ink())
+                            .hint_text("search")
+                            .frame(false),
                     );
-                    if response.lost_focus() && self.search.is_empty() {
-                        self.search_open = false;
-                    }
+                    self.search_open = edit.has_focus();
                 } else {
-                    let search = ui.add_sized(
-                        Vec2::new(82.0, 32.0),
-                        egui::Button::new(
-                            RichText::new("⌕  search")
-                                .font(Self::sans(11.5))
-                                .color(Self::muted()),
-                        )
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .corner_radius(3.0),
+                    Self::text(
+                        ui,
+                        "search",
+                        Self::sans(11.5),
+                        Self::muted(),
                     );
-                    if search.clicked() {
+                    if search_probe.clicked() {
                         self.search_open = true;
                     }
                 }
+
                 ui.add_space(18.0);
             });
         });
@@ -297,12 +398,12 @@ impl MissiveApp {
         } else {
             egui::scroll_area::ScrollBarVisibility::AlwaysHidden
         };
-        egui::ScrollArea::vertical()
+        let list_output = egui::ScrollArea::vertical()
             .id_salt("message_list")
             .scroll_bar_visibility(scrollbar_visibility)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(27.0);
+                ui.add_space(34.0);
                 for (index, email) in EMAILS.iter().enumerate() {
                     if !query.is_empty()
                         && !format!("{} {} {}", email.sender, email.subject, email.preview)
@@ -313,7 +414,7 @@ impl MissiveApp {
                     }
                     let selected = self.selected == index;
                     let (rect, response) = ui
-                        .allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
+                        .allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::click());
                     if selected {
                         ui.painter().rect_filled(
                             rect.shrink2(Vec2::new(2.0, 1.0)),
@@ -327,8 +428,8 @@ impl MissiveApp {
                             Color32::from_rgb(250, 248, 241),
                         );
                     }
-                    let left = rect.left() + 13.0;
-                    let top = rect.top() + 4.0;
+                    let left = rect.left() + 16.0;
+                    let top = rect.top() + 6.0;
                     ui.painter().text(
                         Pos2::new(left, top),
                         Align2::LEFT_TOP,
@@ -351,14 +452,14 @@ impl MissiveApp {
                         );
                     }
                     ui.painter().text(
-                        Pos2::new(left, top + 14.0),
+                        Pos2::new(left, top + 17.0),
                         Align2::LEFT_TOP,
                         email.subject,
                         Self::sans(13.0),
                         Self::ink(),
                     );
                     ui.painter().text(
-                        Pos2::new(left, top + 30.0),
+                        Pos2::new(left, top + 36.0),
                         Align2::LEFT_TOP,
                         email.preview,
                         Self::sans(11.2),
@@ -378,150 +479,215 @@ impl MissiveApp {
                     }
                 }
             });
+        let viewport = list_output.inner_rect;
+        let fade_height = 58.0;
+        let band_height = fade_height / 14.0;
+        let fade_painter = ui.painter().with_clip_rect(viewport);
+        for band in 0..14 {
+            let amount = (band + 1) as f32 / 14.0;
+            let alpha = (amount.powf(1.7) * 238.0) as u8;
+            let top = viewport.bottom() - fade_height + band as f32 * band_height;
+            fade_painter.rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(viewport.left(), top),
+                    Pos2::new(viewport.right(), top + band_height + 0.5),
+                ),
+                0.0,
+                Color32::from_rgba_unmultiplied(253, 251, 242, alpha),
+            );
+        }
     }
 
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
         let email = &EMAILS[self.selected];
+        let pane_size = ui.available_size();
+        let pane_bounds = ui.available_rect_before_wrap();
         let inner = Frame::new()
             .fill(Color32::from_rgb(255, 254, 248))
-            .stroke(Stroke::new(0.8_f32, Color32::from_rgb(232, 228, 217)))
+            .stroke(Stroke::new(0.8, Color32::from_rgb(232, 228, 217)))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
-                offset: [0, 5],
-                blur: 18,
-                spread: 0,
-                color: Color32::from_rgba_unmultiplied(66, 59, 43, 22),
+                offset: [0, 8],
+                blur: 30,
+                spread: 1,
+                color: Color32::from_rgba_unmultiplied(66, 59, 43, 42),
             })
             .inner_margin(Margin::ZERO);
 
         inner.show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.set_min_height(ui.available_height());
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space(20.0);
-                    for action in ["reply", "forward", "archive", "delete"] {
-                        if Self::action_button(ui, action) {
-                            self.notice = Some(match action {
-                                "reply" => "Reply is ready to compose below.".to_string(),
-                                "forward" => "Forwarding will be available when mail is connected."
-                                    .to_string(),
-                                "archive" => {
-                                    "This sample message has been archived locally.".to_string()
-                                }
-                                "delete" => {
-                                    "Sample messages are read-only in this UI preview.".to_string()
-                                }
-                                _ => String::new(),
-                            });
+            ui.set_min_size(pane_size);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                let toolbar_height = 42.0;
+                let footer_height = 58.0;
+                let toolbar = ui.allocate_ui_with_layout(
+                    Vec2::new(pane_size.x, toolbar_height),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add_space(22.0);
+                        for action in ["reply", "forward", "archive", "delete"] {
+                            if Self::action_button(ui, action) {
+                                self.notice = Some(match action {
+                                    "reply" => "Reply is ready to compose below.".to_string(),
+                                    "forward" => {
+                                        "Forwarding will be available when mail is connected."
+                                            .to_string()
+                                    }
+                                    "archive" => {
+                                        "This sample message has been archived locally."
+                                            .to_string()
+                                    }
+                                    "delete" => {
+                                        "Sample messages are read-only in this UI preview."
+                                            .to_string()
+                                    }
+                                    _ => String::new(),
+                                });
+                            }
                         }
-                    }
-                });
-                ui.add_space(1.0);
-                let divider_y = ui.cursor().top();
+                    },
+                );
+                let toolbar_y = toolbar.response.rect.bottom();
                 ui.painter().line_segment(
                     [
-                        Pos2::new(ui.min_rect().left(), divider_y),
-                        Pos2::new(ui.min_rect().right(), divider_y),
+                        Pos2::new(pane_bounds.left(), toolbar_y),
+                        Pos2::new(pane_bounds.right(), toolbar_y),
                     ],
-                    Stroke::new(0.8_f32, Self::line()),
+                    Stroke::new(0.8, Self::line()),
                 );
-                let scrollbar_visibility =
-                    if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
-                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-                    } else {
-                        egui::scroll_area::ScrollBarVisibility::AlwaysHidden
-                    };
-                egui::ScrollArea::vertical()
-                    .id_salt("reading_pane")
-                    .scroll_bar_visibility(scrollbar_visibility)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.add_space(54.0);
-                        ui.horizontal(|ui| {
-                            ui.add_space(34.0);
-                            ui.vertical(|ui| {
-                                Self::text(ui, email.sender, Self::sans(13.0), Self::ink());
-                                Self::text(
-                                    ui,
-                                    format!("<{}>", email.address).as_str(),
-                                    Self::sans(11.5),
-                                    Self::muted(),
-                                );
-                                Self::text(ui, email.time, Self::sans(11.5), Self::muted());
-                            });
-                        });
-                        ui.add_space(25.0);
-                        ui.horizontal(|ui| {
-                            ui.add_space(34.0);
-                            Self::text(
-                                ui,
-                                email.subject,
-                                Self::serif(21.0),
-                                Color32::from_rgb(26, 25, 22),
-                            );
-                        });
-                        ui.add_space(21.0);
-                        for paragraph in email.body {
-                            ui.horizontal_top(|ui| {
-                                ui.add_space(34.0);
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new((ui.available_width() - 54.0).max(100.0), 1.0),
-                                    Layout::top_down(Align::Min),
-                                    |ui| {
-                                        ui.label(
-                                            RichText::new(*paragraph)
-                                                .font(Self::serif(14.0))
-                                                .color(Color32::from_rgb(31, 29, 25))
-                                                .line_height(Some(20.0)),
+
+                let body_height = (ui.available_height() - footer_height).max(120.0);
+                let body_slot = ui.allocate_ui_with_layout(
+                    Vec2::new(pane_size.x, body_height),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        let scrollbar_visibility =
+                            if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+                                egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+                            } else {
+                                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+                            };
+                        egui::ScrollArea::vertical()
+                            .id_salt("reading_pane")
+                            .scroll_bar_visibility(scrollbar_visibility)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.add_space(38.0);
+                                ui.horizontal(|ui| {
+                                    ui.add_space(34.0);
+                                    ui.vertical(|ui| {
+                                        Self::text(ui, email.sender, Self::sans(13.0), Self::ink());
+                                        Self::text(
+                                            ui,
+                                            format!("<{}>", email.address).as_str(),
+                                            Self::sans(11.5),
+                                            Self::muted(),
                                         );
-                                    },
-                                );
+                                        Self::text(
+                                            ui,
+                                            email.time,
+                                            Self::sans(11.5),
+                                            Self::muted(),
+                                        );
+                                    });
+                                });
+                                ui.add_space(26.0);
+                                ui.horizontal(|ui| {
+                                    ui.add_space(34.0);
+                                    Self::text(
+                                        ui,
+                                        email.subject,
+                                        Self::serif(21.0),
+                                        Color32::from_rgb(26, 25, 22),
+                                    );
+                                });
+                                ui.add_space(22.0);
+                                for paragraph in email.body {
+                                    ui.horizontal_top(|ui| {
+                                        ui.add_space(34.0);
+                                        ui.allocate_ui_with_layout(
+                                            Vec2::new(
+                                                (ui.available_width() - 58.0).max(100.0),
+                                                1.0,
+                                            ),
+                                            Layout::top_down(Align::Min),
+                                            |ui| {
+                                                ui.label(
+                                                    RichText::new(*paragraph)
+                                                        .font(Self::serif(14.0))
+                                                        .color(Color32::from_rgb(31, 29, 25))
+                                                        .line_height(Some(20.0)),
+                                                );
+                                            },
+                                        );
+                                    });
+                                    ui.add_space(22.0);
+                                }
+                                if let Some(notice) = &self.notice {
+                                    ui.add_space(10.0);
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(34.0);
+                                        Self::text(
+                                            ui,
+                                            notice,
+                                            Self::sans(10.5),
+                                            Self::muted(),
+                                        );
+                                    });
+                                }
+                                ui.add_space(24.0);
                             });
-                            ui.add_space(19.0);
-                        }
-                        ui.add_space(24.0);
-                    });
-                if let Some(notice) = &self.notice {
-                    ui.horizontal(|ui| {
-                        ui.add_space(30.0);
-                        Self::text(ui, notice, Self::sans(10.5), Self::muted());
-                    });
-                }
-                let available = ui.available_height();
-                if available > 0.0 {
-                    ui.add_space((available - 52.0).max(0.0));
-                }
+                    },
+                );
+                let _ = body_slot;
+
+                let footer = ui.allocate_ui_with_layout(
+                    Vec2::new(pane_size.x, footer_height),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        let top = ui.cursor().top();
+                        ui.painter().line_segment(
+                            [
+                                Pos2::new(pane_bounds.left(), top),
+                                Pos2::new(pane_bounds.right(), top),
+                            ],
+                            Stroke::new(0.8, Self::line()),
+                        );
+                        ui.horizontal(|ui| {
+                            ui.add_space(28.0);
+                            ui.add_space(0.0);
+                            let editor = ui.add_sized(
+                                Vec2::new((ui.available_width() - 48.0).max(80.0), 48.0),
+                                egui::TextEdit::singleline(&mut self.reply)
+                                    .font(Self::sans(12.0))
+                                    .text_color(Self::ink())
+                                    .hint_text("reply...")
+                                    .frame(false),
+                            );
+                            if editor.lost_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                && !self.reply.trim().is_empty()
+                            {
+                                self.notice = Some(
+                                    "Reply saved as a local draft (mail is not connected)."
+                                        .to_string(),
+                                );
+                                self.reply.clear();
+                            }
+                        });
+                    },
+                );
+                let _ = footer;
                 ui.painter().line_segment(
                     [
-                        Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                        Pos2::new(ui.min_rect().right(), ui.cursor().top()),
+                        Pos2::new(pane_bounds.left(), pane_bounds.bottom() - 1.0),
+                        Pos2::new(pane_bounds.right(), pane_bounds.bottom() - 1.0),
                     ],
-                    Stroke::new(0.8_f32, Self::line()),
+                    Stroke::new(0.8, Self::line()),
                 );
-                ui.horizontal(|ui| {
-                    ui.add_space(28.0);
-                    let editor = ui.add_sized(
-                        Vec2::new(ui.available_width() - 42.0, 42.0),
-                        egui::TextEdit::singleline(&mut self.reply)
-                            .font(Self::sans(12.0))
-                            .text_color(Self::ink())
-                            .hint_text("reply...")
-                            .frame(false),
-                    );
-                    if editor.lost_focus()
-                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                        && !self.reply.trim().is_empty()
-                    {
-                        self.notice = Some(
-                            "Reply saved as a local draft (mail is not connected).".to_string(),
-                        );
-                        self.reply.clear();
-                    }
-                });
             });
         });
     }
+
 }
 
 impl eframe::App for MissiveApp {
