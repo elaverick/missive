@@ -1512,7 +1512,7 @@ impl eframe::App for MissiveApp {
                                     Layout::top_down(Align::Min),
                                     |ui| self.draw_message_list(ui),
                                 );
-    
+
                                 ui.add_space(40.0);
                                 let reading_width = (ui.available_width() - 42.0).max(220.0);
                                 ui.allocate_ui_with_layout(
