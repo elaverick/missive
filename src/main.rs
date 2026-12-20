@@ -622,7 +622,11 @@ impl MissiveApp {
                         Align2::CENTER_CENTER,
                         "+  compose",
                         Self::sans(11.5),
-                        if compose.hovered() { Self::ink() } else { Self::muted() },
+                        if compose.hovered() {
+                            Self::ink()
+                        } else {
+                            Self::muted()
+                        },
                     );
                     if compose.clicked() {
                         self.compose_to.clear();
@@ -1724,19 +1728,16 @@ impl MissiveApp {
                         if Self::action_button(ui, "send") {
                             action = Some("send");
                         }
-                        ui.with_layout(
-                            Layout::right_to_left(Align::Center),
-                            |ui| {
-                                ui.add_space(22.0);
-                                if Self::action_button(ui, "discard") {
-                                    action = Some("discard");
-                                }
-                                ui.add_space(10.0);
-                                if Self::action_button(ui, "save draft") {
-                                    action = Some("save draft");
-                                }
-                            },
-                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(22.0);
+                            if Self::action_button(ui, "discard") {
+                                action = Some("discard");
+                            }
+                            ui.add_space(10.0);
+                            if Self::action_button(ui, "save draft") {
+                                action = Some("save draft");
+                            }
+                        });
                         action
                     },
                 );
@@ -2102,11 +2103,7 @@ mod tests {
         let after_to = MissiveApp::next_compose_recipient_visibility(false, false, "to");
         assert_eq!(after_to, (true, false));
 
-        let after_cc = MissiveApp::next_compose_recipient_visibility(
-            after_to.0,
-            after_to.1,
-            "cc",
-        );
+        let after_cc = MissiveApp::next_compose_recipient_visibility(after_to.0, after_to.1, "cc");
         assert_eq!(after_cc, (true, true));
     }
 
