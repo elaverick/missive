@@ -249,8 +249,7 @@ impl MissiveApp {
                 // Reserve the same footprint in both states. The dot reveals
                 // the controls; the shared hover zone keeps them visible while
                 // the pointer moves from the dot onto a button.
-                let (dot_slot, _) =
-                    ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
+                let (dot_slot, _) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
                 let dot_response =
                     ui.interact(dot_slot, Id::new("window_control_reveal"), Sense::hover());
                 let button_size = Vec2::new(32.0, 32.0);
@@ -261,34 +260,22 @@ impl MissiveApp {
                 let pointer_inside_zone = ctx
                     .pointer_hover_pos()
                     .is_some_and(|position| controls_zone.contains(position));
-                self.window_controls_open = dot_response.hovered()
-                    || (self.window_controls_open && pointer_inside_zone);
+                self.window_controls_open =
+                    dot_response.hovered() || (self.window_controls_open && pointer_inside_zone);
 
                 if self.window_controls_open {
                     let center = dot_slot.center();
-                    let close_rect = Rect::from_center_size(
-                        center + Vec2::new(-18.0, 0.0),
-                        button_size,
-                    );
-                    let maximize_rect = Rect::from_center_size(
-                        center + Vec2::new(-52.0, 0.0),
-                        button_size,
-                    );
-                    let minimize_rect = Rect::from_center_size(
-                        center + Vec2::new(-86.0, 0.0),
-                        button_size,
-                    );
-                    if Self::window_control_button(
-                        ui,
-                        close_rect,
-                        WindowControl::Close,
-                        false,
-                    ) {
+                    let close_rect =
+                        Rect::from_center_size(center + Vec2::new(-18.0, 0.0), button_size);
+                    let maximize_rect =
+                        Rect::from_center_size(center + Vec2::new(-52.0, 0.0), button_size);
+                    let minimize_rect =
+                        Rect::from_center_size(center + Vec2::new(-86.0, 0.0), button_size);
+                    if Self::window_control_button(ui, close_rect, WindowControl::Close, false) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
-                    let maximized =
-                        ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+                    let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
                     if Self::window_control_button(
                         ui,
                         maximize_rect,
@@ -340,11 +327,8 @@ impl MissiveApp {
                     search_anchor.right_bottom(),
                 );
                 if expansion > 0.01 {
-                    ui.painter().rect_filled(
-                        search_rect,
-                        10.0,
-                        Color32::from_rgb(249, 247, 239),
-                    );
+                    ui.painter()
+                        .rect_filled(search_rect, 10.0, Color32::from_rgb(249, 247, 239));
                     ui.painter().rect_stroke(
                         search_rect,
                         10.0,
@@ -353,12 +337,10 @@ impl MissiveApp {
                     );
                 }
 
-                let glass_center = Pos2::new(search_rect.left() + 16.0, search_rect.center().y - 1.0);
-                ui.painter().circle_stroke(
-                    glass_center,
-                    4.5,
-                    Stroke::new(1.0, Self::muted()),
-                );
+                let glass_center =
+                    Pos2::new(search_rect.left() + 16.0, search_rect.center().y - 1.0);
+                ui.painter()
+                    .circle_stroke(glass_center, 4.5, Stroke::new(1.0, Self::muted()));
                 ui.painter().line_segment(
                     [
                         glass_center + Vec2::new(3.2, 3.2),
@@ -539,13 +521,10 @@ impl MissiveApp {
                                             .to_string()
                                     }
                                     "archive" => {
-                                        "This sample message has been archived locally."
-                                            .to_string()
+                                        "This sample message has been archived locally.".to_string()
                                     }
-                                    "delete" => {
-                                        "Sample messages are read-only in this UI preview."
-                                            .to_string()
-                                    }
+                                    "delete" => "Sample messages are read-only in this UI preview."
+                                        .to_string(),
                                     _ => String::new(),
                                 });
                             }
@@ -588,12 +567,7 @@ impl MissiveApp {
                                             Self::sans(11.5),
                                             Self::muted(),
                                         );
-                                        Self::text(
-                                            ui,
-                                            email.time,
-                                            Self::sans(11.5),
-                                            Self::muted(),
-                                        );
+                                        Self::text(ui, email.time, Self::sans(11.5), Self::muted());
                                     });
                                 });
                                 ui.add_space(26.0);
@@ -632,12 +606,7 @@ impl MissiveApp {
                                     ui.add_space(10.0);
                                     ui.horizontal(|ui| {
                                         ui.add_space(34.0);
-                                        Self::text(
-                                            ui,
-                                            notice,
-                                            Self::sans(10.5),
-                                            Self::muted(),
-                                        );
+                                        Self::text(ui, notice, Self::sans(10.5), Self::muted());
                                     });
                                 }
                                 ui.add_space(24.0);
@@ -693,7 +662,6 @@ impl MissiveApp {
             });
         });
     }
-
 }
 
 impl eframe::App for MissiveApp {
