@@ -1032,7 +1032,7 @@ impl MissiveApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if Self::action_button(ui, "remove") {
                             let removed = self.linked_accounts.remove(index);
-                            if removed.kind == "Microsoft Graph" {
+                            if removed.kind == "Microsoft" {
                                 self.microsoft_session = None;
                                 self.microsoft_status = "Microsoft account disconnected. Its archived messages remain available.".to_string();
                             }
@@ -1133,9 +1133,9 @@ impl MissiveApp {
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.account_type, "IMAP".to_string(), "IMAP");
                             ui.selectable_value(&mut self.account_type, "POP3".to_string(), "POP3");
-                            ui.selectable_value(&mut self.account_type, "Microsoft Graph".to_string(), "Microsoft Graph");
+                            ui.selectable_value(&mut self.account_type, "Microsoft".to_string(), "Microsoft account");
                         });
-                    if self.account_type == "Microsoft Graph" {
+                    if self.account_type == "Microsoft" {
                         ui.add_space(18.0);
                         Self::text(ui, "Connect your Microsoft account", Self::serif(16.0), Self::ink());
                         ui.add_space(8.0);
@@ -1259,10 +1259,10 @@ impl MissiveApp {
                     let account = LinkedAccount {
                         address: session.email.clone(),
                         label: "personal".to_string(),
-                        kind: "Microsoft Graph".to_string(),
+                        kind: "Microsoft".to_string(),
                     };
                     if let Some(existing) = self.linked_accounts.iter_mut().find(|item| {
-                        item.kind == "Microsoft Graph" && item.address.eq_ignore_ascii_case(&account.address)
+                        item.kind == "Microsoft" && item.address.eq_ignore_ascii_case(&account.address)
                     }) {
                         *existing = account;
                     } else {
