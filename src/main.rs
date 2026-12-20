@@ -51,6 +51,21 @@ impl Default for MissiveApp {
     }
 }
 
+fn missive_font_definitions() -> egui::FontDefinitions {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "missive_noto_serif".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoSerif-Regular.ttf"
+        ))),
+    );
+    fonts.families.insert(
+        FontFamily::Name("serif".into()),
+        vec!["missive_noto_serif".to_owned()],
+    );
+    fonts
+}
+
 impl MissiveApp {
     fn ink() -> Color32 {
         Color32::from_rgb(42, 40, 35)
@@ -536,6 +551,15 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serif_font_family_is_registered() {
+        let fonts = missive_font_definitions();
+        let serif = FontFamily::Name("serif".into());
+        assert!(fonts.families.contains_key(&serif));
+        assert_eq!(fonts.families[&serif], vec!["missive_noto_serif"]);
+        assert!(fonts.font_data.contains_key("missive_noto_serif"));
+    }
 
     #[test]
     fn sample_inbox_has_content_and_valid_selection() {
