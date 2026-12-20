@@ -111,9 +111,11 @@ jobs:
             import -window "$window_id" artifacts/missive-ui.png
             dimensions=$(identify -format "%wx%h" artifacts/missive-ui.png)
             colors=$(identify -format "%k" artifacts/missive-ui.png)
-            echo "Captured Missive window: $dimensions, $colors unique colours"
+            body_colors=$(convert artifacts/missive-ui.png -crop 1200x660+0+80 +repage -format "%k" info:)
+            echo "Captured Missive window: $dimensions, $colors unique colours; body region: $body_colors"
             test "$dimensions" = "1200x760"
             test "$colors" -gt 100
+            test "$body_colors" -gt 50
 
             kill "$app_pid" 2>/dev/null || true
             wait "$app_pid" 2>/dev/null || true
