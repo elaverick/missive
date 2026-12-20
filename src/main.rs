@@ -1,6 +1,6 @@
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
-    RichText, Rounding, Sense, Stroke, Vec2,
+    RichText, Sense, Stroke, Vec2,
 };
 
 #[derive(Clone)]
@@ -16,144 +16,17 @@ struct Email {
 }
 
 const EMAILS: &[Email] = &[
-    Email {
-        sender: "john benson",
-        subject: "notes on silence",
-        preview: "the quiet hour is beginning, a slow pause in the routine...",
-        date: "14 nov",
-        address: "j.benson@archival.co",
-        time: "14 Nov, 08:42",
-        body: &[
-            "We should consider the space between thoughts. The interface we inhabit ought to reflect this quietude—undisturbed by notifications, unrestrained by urgency.",
-            "I have compiled the initial notes on environmental silence and minimal digital workspaces. Let us discuss how to cultivate this stillness.",
-            "Warmly,\nJohn",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "clara vance",
-        subject: "the landscape project",
-        preview: "attached are the preliminary site studies and sketches...",
-        date: "12 nov",
-        address: "clara@fieldwork.studio",
-        time: "12 Nov, 16:18",
-        body: &[
-            "I've attached the preliminary site studies and a first set of sketches for the landscape project.",
-            "The eastern approach feels especially promising. There is a nice balance between the existing trees and the open space.",
-            "Best,\nClara",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "arthur pendleton",
-        subject: "archival correspondence",
-        preview: "reviewing the early transcriptions from the archive...",
-        date: "11 nov",
-        address: "arthur@pendleton.org",
-        time: "11 Nov, 11:05",
-        body: &[
-            "I've been reviewing the early transcriptions from the archive. A few of the letters offer a rather different account of the original project.",
-            "I'll send across my annotations once I've checked the remaining references.",
-            "Regards,\nArthur",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "elena rostova",
-        subject: "morning light",
-        preview: "some notes on the natural illumination of the workspace...",
-        date: "09 nov",
-        address: "elena@atelier.example",
-        time: "09 Nov, 09:30",
-        body: &[
-            "Some notes on the natural illumination of the workspace.",
-            "The morning light changes the room entirely. I'd like to preserve that softness in the next set of material studies.",
-            "Elena",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "liam asher",
-        subject: "tactile prototypes",
-        preview: "initial material studies of the linen-textured cover...",
-        date: "08 nov",
-        address: "liam@objects.example",
-        time: "08 Nov, 14:22",
-        body: &[
-            "The initial material studies of the linen-textured cover are ready.",
-            "I've kept the palette restrained and focused on the feel of the surface rather than introducing additional detailing.",
-            "Liam",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "hannah choi",
-        subject: "field recordings",
-        preview: "audio drafts from the coastal clearing...",
-        date: "07 nov",
-        address: "hannah@fieldnotes.example",
-        time: "07 Nov, 10:14",
-        body: &[
-            "The audio drafts from the coastal clearing are ready for a first listen.",
-            "There is a beautiful stretch of almost complete stillness in the middle. I think it belongs in the final edit.",
-            "All the best,\nHannah",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "marcus voas",
-        subject: "reading room schedule",
-        preview: "reserving the north alcove for the winter term...",
-        date: "05 nov",
-        address: "m.voas@readingroom.example",
-        time: "05 Nov, 08:51",
-        body: &[
-            "I'm reserving the north alcove for the winter term.",
-            "The room is available on the dates we discussed. Let me know if you would like me to hold the adjoining table as well.",
-            "Marcus",
-        ],
-        unread: true,
-    },
-    Email {
-        sender: "sophia lind",
-        subject: "typography review",
-        preview: "notes on the restrained serif specimen...",
-        date: "03 nov",
-        address: "sophia@type.example",
-        time: "03 Nov, 13:07",
-        body: &["A few notes on the restrained serif specimen. The proportions are working beautifully.", "Sophia"],
-        unread: false,
-    },
-    Email {
-        sender: "thomas keller",
-        subject: "archival paper inquiry",
-        preview: "a short update from the paper conservator...",
-        date: "01 nov",
-        address: "thomas@paper.example",
-        time: "01 Nov, 09:12",
-        body: &["A short update from the paper conservator. The samples should be with you shortly.", "Thomas"],
-        unread: false,
-    },
-    Email {
-        sender: "mira solberg",
-        subject: "studio visit",
-        preview: "looking forward to seeing the finished space...",
-        date: "29 oct",
-        address: "mira@studio.example",
-        time: "29 Oct, 15:42",
-        body: &["Looking forward to seeing the finished space next week.", "Mira"],
-        unread: false,
-    },
-    Email {
-        sender: "the archive",
-        subject: "monthly collection notes",
-        preview: "this month's additions to the reference collection...",
-        date: "27 oct",
-        address: "notes@archive.example",
-        time: "27 Oct, 08:16",
-        body: &["This month's additions to the reference collection are now catalogued.", "The Archive"],
-        unread: false,
-    },
+    Email { sender: "john benson", subject: "notes on silence", preview: "the quiet hour is beginning, a slow pause in the routine...", date: "14 nov", address: "j.benson@archival.co", time: "14 Nov, 08:42", body: &["We should consider the space between thoughts. The interface we inhabit ought to reflect this quietude—undisturbed by notifications, unrestrained by urgency.", "I have compiled the initial notes on environmental silence and minimal digital workspaces. Let us discuss how to cultivate this stillness.", "Warmly,\nJohn"], unread: true },
+    Email { sender: "clara vance", subject: "the landscape project", preview: "attached are the preliminary site studies and sketches...", date: "12 nov", address: "clara@fieldwork.studio", time: "12 Nov, 16:18", body: &["I've attached the preliminary site studies and a first set of sketches for the landscape project.", "The eastern approach feels especially promising. There is a nice balance between the existing trees and the open space.", "Best,\nClara"], unread: true },
+    Email { sender: "arthur pendleton", subject: "archival correspondence", preview: "reviewing the early transcriptions from the archive...", date: "11 nov", address: "arthur@pendleton.org", time: "11 Nov, 11:05", body: &["I've been reviewing the early transcriptions from the archive. A few of the letters offer a rather different account of the original project.", "I'll send across my annotations once I've checked the remaining references.", "Regards,\nArthur"], unread: true },
+    Email { sender: "elena rostova", subject: "morning light", preview: "some notes on the natural illumination of the workspace...", date: "09 nov", address: "elena@atelier.example", time: "09 Nov, 09:30", body: &["Some notes on the natural illumination of the workspace.", "The morning light changes the room entirely. I'd like to preserve that softness in the next set of material studies.", "Elena"], unread: true },
+    Email { sender: "liam asher", subject: "tactile prototypes", preview: "initial material studies of the linen-textured cover...", date: "08 nov", address: "liam@objects.example", time: "08 Nov, 14:22", body: &["The initial material studies of the linen-textured cover are ready.", "I've kept the palette restrained and focused on the feel of the surface rather than introducing additional detailing.", "Liam"], unread: true },
+    Email { sender: "hannah choi", subject: "field recordings", preview: "audio drafts from the coastal clearing...", date: "07 nov", address: "hannah@fieldnotes.example", time: "07 Nov, 10:14", body: &["The audio drafts from the coastal clearing are ready for a first listen.", "There is a beautiful stretch of almost complete stillness in the middle. I think it belongs in the final edit.", "All the best,\nHannah"], unread: true },
+    Email { sender: "marcus voas", subject: "reading room schedule", preview: "reserving the north alcove for the winter term...", date: "05 nov", address: "m.voas@readingroom.example", time: "05 Nov, 08:51", body: &["I'm reserving the north alcove for the winter term.", "The room is available on the dates we discussed. Let me know if you would like me to hold the adjoining table as well.", "Marcus"], unread: true },
+    Email { sender: "sophia lind", subject: "typography review", preview: "notes on the restrained serif specimen...", date: "03 nov", address: "sophia@type.example", time: "03 Nov, 13:07", body: &["A few notes on the restrained serif specimen. The proportions are working beautifully.", "Sophia"], unread: false },
+    Email { sender: "thomas keller", subject: "archival paper inquiry", preview: "a short update from the paper conservator...", date: "01 nov", address: "thomas@paper.example", time: "01 Nov, 09:12", body: &["A short update from the paper conservator. The samples should be with you shortly.", "Thomas"], unread: false },
+    Email { sender: "mira solberg", subject: "studio visit", preview: "looking forward to seeing the finished space...", date: "29 oct", address: "mira@studio.example", time: "29 Oct, 15:42", body: &["Looking forward to seeing the finished space next week.", "Mira"], unread: false },
+    Email { sender: "the archive", subject: "monthly collection notes", preview: "this month's additions to the reference collection...", date: "27 oct", address: "notes@archive.example", time: "27 Oct, 08:16", body: &["This month's additions to the reference collection are now catalogued.", "The Archive"], unread: false },
 ];
 
 struct MissiveApp {
@@ -212,60 +85,50 @@ impl MissiveApp {
             Self::text(ui, "missive", Self::serif(18.0), Self::ink());
             Self::text(ui, "/", Self::sans(15.0), Self::faint());
             Self::text(ui, "mail", Self::serif(17.0), Self::muted());
-
             ui.add_space(30.0);
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 for section in ["inbox", "drafts", "archive", "sent", "notes", "settings"] {
                     let selected = self.section == section;
                     let response = ui.add(
                         egui::Button::new(
-                            RichText::new(section)
-                                .font(Self::sans(12.5))
+                            RichText::new(section).font(Self::sans(12.5))
                                 .color(if selected { Self::ink() } else { Self::muted() }),
                         )
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .corner_radius(0.0)
+                        .fill(Color32::TRANSPARENT).stroke(Stroke::NONE).corner_radius(0.0)
                         .min_size(Vec2::new(48.0, 34.0)),
                     );
-                    if response.clicked() {
-                        self.section = section;
-                    }
+                    if response.clicked() { self.section = section; }
                     if selected {
                         ui.painter().circle_filled(
                             Pos2::new(response.rect.center().x, response.rect.bottom() - 1.0),
-                            1.6,
-                            Color32::from_rgb(196, 190, 174),
+                            1.6, Color32::from_rgb(196, 190, 174),
                         );
                     }
                 }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // A small status dot intentionally sits over the custom window controls,
-                // matching the reference composition.
+                // The status circle deliberately obscures most of the custom title-bar controls.
                 let dot_rect = Rect::from_min_size(
                     Pos2::new(ui.max_rect().right() - 30.0, ui.max_rect().center().y - 8.0),
                     Vec2::splat(20.0),
                 );
                 let dot_response = ui.interact(dot_rect, Id::new("window_status_dot"), Sense::click());
                 ui.painter().circle_filled(dot_rect.center(), 4.0, Color32::from_rgb(222, 218, 204));
-                if dot_response.hovered() {
-                    dot_response.on_hover_text("Window controls");
-                }
-                // Controls are drawn beneath the status circle and remain discoverable
-                // when the pointer moves into their narrow exposed area.
+                if dot_response.hovered() { dot_response.on_hover_text("Window controls"); }
                 let control_y = ui.max_rect().center().y;
                 let x = ui.max_rect().right() - 48.0;
                 for (i, glyph) in ["—", "□", "×"].iter().enumerate() {
-                    let rect = Rect::from_center_size(Pos2::new(x - i as f32 * 20.0, control_y), Vec2::new(18.0, 18.0));
-                    let r = ui.interact(rect, Id::new(("window_control", i)), Sense::click());
-                    if r.hovered() {
+                    let rect = Rect::from_center_size(
+                        Pos2::new(x - i as f32 * 20.0, control_y), Vec2::new(18.0, 18.0),
+                    );
+                    let response = ui.interact(rect, Id::new(("window_control", i)), Sense::click());
+                    if response.hovered() {
                         ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(240, 237, 227));
                         Self::text(ui, glyph, Self::sans(11.0), Self::ink());
                     } else {
                         Self::text(ui, glyph, Self::sans(10.0), Self::faint());
                     }
-                    if r.clicked() {
+                    if response.clicked() {
                         match i {
                             0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
                             1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true)),
@@ -276,23 +139,16 @@ impl MissiveApp {
                 }
                 if self.search_open {
                     let response = ui.add(
-                        egui::TextEdit::singleline(&mut self.search)
-                            .font(Self::sans(12.0))
-                            .desired_width(120.0)
-                            .hint_text("search"),
+                        egui::TextEdit::singleline(&mut self.search).font(Self::sans(12.0))
+                            .desired_width(120.0).hint_text("search"),
                     );
-                    if response.lost_focus() && self.search.is_empty() {
-                        self.search_open = false;
-                    }
+                    if response.lost_focus() && self.search.is_empty() { self.search_open = false; }
                 } else {
                     let search = ui.add(
                         egui::Button::new(RichText::new("⌕  search").font(Self::sans(11.5)).color(Self::muted()))
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE),
+                            .fill(Color32::TRANSPARENT).stroke(Stroke::NONE),
                     );
-                    if search.clicked() {
-                        self.search_open = true;
-                    }
+                    if search.clicked() { self.search_open = true; }
                 }
                 ui.add_space(70.0);
             });
@@ -310,67 +166,34 @@ impl MissiveApp {
                 ui.add_space(27.0);
                 for (index, email) in EMAILS.iter().enumerate() {
                     if !query.is_empty()
-                        && !format!("{} {} {}", email.sender, email.subject, email.preview).to_lowercase().contains(&query)
-                    {
-                        continue;
-                    }
+                        && !format!("{} {} {}", email.sender, email.subject, email.preview)
+                            .to_lowercase().contains(&query)
+                    { continue; }
                     let selected = self.selected == index;
-                    let row_height = 56.0;
                     let (rect, response) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), row_height),
-                        Sense::click(),
+                        Vec2::new(ui.available_width(), 56.0), Sense::click(),
                     );
                     if selected {
-                        ui.painter().rect_filled(
-                            rect.shrink2(Vec2::new(2.0, 1.0)),
-                            4.0,
-                            Color32::from_rgb(249, 247, 238),
-                        );
+                        ui.painter().rect_filled(rect.shrink2(Vec2::new(2.0, 1.0)), 4.0,
+                            Color32::from_rgb(249, 247, 238));
                     } else if response.hovered() {
-                        ui.painter().rect_filled(
-                            rect.shrink2(Vec2::new(2.0, 1.0)),
-                            4.0,
-                            Color32::from_rgb(250, 248, 241),
-                        );
+                        ui.painter().rect_filled(rect.shrink2(Vec2::new(2.0, 1.0)), 4.0,
+                            Color32::from_rgb(250, 248, 241));
                     }
                     let left = rect.left() + 13.0;
                     let top = rect.top() + 4.0;
-                    let date_pos = Pos2::new(rect.right() - 3.0, top + 1.0);
-                    ui.painter().text(
-                        Pos2::new(left, top),
-                        Align2::LEFT_TOP,
-                        email.sender,
-                        Self::sans(11.5),
-                        if selected { Self::ink() } else { Self::muted() },
-                    );
-                    ui.painter().text(
-                        date_pos,
-                        Align2::RIGHT_TOP,
-                        email.date,
-                        Self::sans(11.0),
-                        Self::muted(),
-                    );
+                    ui.painter().text(Pos2::new(left, top), Align2::LEFT_TOP, email.sender,
+                        Self::sans(11.5), if selected { Self::ink() } else { Self::muted() });
+                    ui.painter().text(Pos2::new(rect.right() - 3.0, top + 1.0), Align2::RIGHT_TOP,
+                        email.date, Self::sans(11.0), Self::muted());
                     if email.unread {
-                        ui.painter().circle_filled(
-                            Pos2::new(rect.right() - 42.0, top + 6.0),
-                            1.5,
-                            Color32::from_rgb(190, 148, 130),
-                        );
+                        ui.painter().circle_filled(Pos2::new(rect.right() - 42.0, top + 6.0), 1.5,
+                            Color32::from_rgb(190, 148, 130));
                     }
-                    ui.painter().text(
-                        Pos2::new(left, top + 14.0),
-                        Align2::LEFT_TOP,
-                        email.subject,
-                        Self::sans(13.0),
-                        Self::ink(),
-                    );
-                    ui.painter().text(
-                        Pos2::new(left, top + 30.0),
-                        Align2::LEFT_TOP,
-                        email.preview,
-                        Self::sans(11.2),
-                        Self::muted(),
-                    );
+                    ui.painter().text(Pos2::new(left, top + 14.0), Align2::LEFT_TOP, email.subject,
+                        Self::sans(13.0), Self::ink());
+                    ui.painter().text(Pos2::new(left, top + 30.0), Align2::LEFT_TOP, email.preview,
+                        Self::sans(11.2), Self::muted());
                     ui.painter().line_segment(
                         [Pos2::new(left, rect.bottom()), Pos2::new(rect.right() - 10.0, rect.bottom())],
                         Stroke::new(0.7, Self::line()),
@@ -391,9 +214,7 @@ impl MissiveApp {
             .stroke(Stroke::new(0.8, Color32::from_rgb(232, 228, 217)))
             .corner_radius(12.0)
             .shadow(egui::Shadow {
-                offset: [0, 5],
-                blur: 18,
-                spread: 0,
+                offset: [0, 5], blur: 18, spread: 0,
                 color: Color32::from_rgba_unmultiplied(66, 59, 43, 22),
             })
             .inner_margin(Margin::ZERO);
@@ -422,18 +243,16 @@ impl MissiveApp {
                     [Pos2::new(ui.min_rect().left(), divider_y), Pos2::new(ui.min_rect().right(), divider_y)],
                     Stroke::new(0.8, Self::line()),
                 );
-
                 egui::ScrollArea::vertical()
                     .id_salt("reading_pane")
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.add_space(34.0);
-                        ui.add_space(20.0);
+                        ui.add_space(54.0);
                         ui.horizontal(|ui| {
                             ui.add_space(34.0);
                             ui.vertical(|ui| {
-                                Self::text(ui, email.sender.replace(' ', " ").as_str(), Self::sans(13.0), Self::ink());
+                                Self::text(ui, email.sender, Self::sans(13.0), Self::ink());
                                 Self::text(ui, format!("<{}>", email.address).as_str(), Self::sans(11.5), Self::muted());
                                 Self::text(ui, email.time, Self::sans(11.5), Self::muted());
                             });
@@ -451,12 +270,8 @@ impl MissiveApp {
                                     Vec2::new((ui.available_width() - 54.0).max(100.0), 1.0),
                                     Layout::top_down(Align::Min),
                                     |ui| {
-                                        ui.label(
-                                            RichText::new(*paragraph)
-                                                .font(Self::serif(14.0))
-                                                .color(Color32::from_rgb(31, 29, 25))
-                                                .line_height(Some(20.0)),
-                                        );
+                                        ui.label(RichText::new(*paragraph).font(Self::serif(14.0))
+                                            .color(Color32::from_rgb(31, 29, 25)).line_height(Some(20.0)));
                                     },
                                 );
                             });
@@ -464,36 +279,30 @@ impl MissiveApp {
                         }
                         ui.add_space(24.0);
                     });
-
                 if let Some(notice) = &self.notice {
                     ui.horizontal(|ui| {
                         ui.add_space(30.0);
                         Self::text(ui, notice, Self::sans(10.5), Self::muted());
                     });
                 }
-
                 let available = ui.available_height();
-                if available > 0.0 {
-                    ui.add_space((available - 52.0).max(0.0));
-                }
+                if available > 0.0 { ui.add_space((available - 52.0).max(0.0)); }
                 ui.painter().line_segment(
-                    [
-                        Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                        Pos2::new(ui.min_rect().right(), ui.cursor().top()),
-                    ],
+                    [Pos2::new(ui.min_rect().left(), ui.cursor().top()),
+                     Pos2::new(ui.min_rect().right(), ui.cursor().top())],
                     Stroke::new(0.8, Self::line()),
                 );
                 ui.horizontal(|ui| {
                     ui.add_space(28.0);
                     let editor = ui.add_sized(
                         Vec2::new(ui.available_width() - 42.0, 42.0),
-                        egui::TextEdit::singleline(&mut self.reply)
-                            .font(Self::sans(12.0))
-                            .text_color(Self::ink())
-                            .hint_text("reply...")
-                            .frame(false),
+                        egui::TextEdit::singleline(&mut self.reply).font(Self::sans(12.0))
+                            .text_color(Self::ink()).hint_text("reply...").frame(false),
                     );
-                    if editor.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.reply.trim().is_empty() {
+                    if editor.lost_focus()
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        && !self.reply.trim().is_empty()
+                    {
                         self.notice = Some("Reply saved as a local draft (mail is not connected).".to_string());
                         self.reply.clear();
                     }
@@ -509,7 +318,6 @@ impl eframe::App for MissiveApp {
         let window = ctx.input(|i| i.viewport().outer_rect).unwrap_or(screen);
         let _ = window;
 
-        // Keep a pale, uninterrupted desktop surround and a softly elevated app surface.
         egui::CentralPanel::default()
             .frame(Frame::new().fill(Color32::from_rgb(247, 246, 239)).inner_margin(Margin::symmetric(0, 0)))
             .show(ctx, |ui| {
@@ -524,25 +332,24 @@ impl eframe::App for MissiveApp {
                         .stroke(Stroke::new(1.0, Color32::from_rgb(235, 232, 222)))
                         .corner_radius(16.0)
                         .shadow(egui::Shadow {
-                            offset: [0, 12],
-                            blur: 28,
-                            spread: 1,
+                            offset: [0, 12], blur: 28, spread: 1,
                             color: Color32::from_rgba_unmultiplied(62, 57, 44, 38),
                         })
                         .inner_margin(Margin::ZERO)
                         .show(ui, |ui| {
-                            // Drag the frameless window from the title/navigation strip.
-                            let title_rect = Rect::from_min_size(ui.min_rect().min, Vec2::new(ui.available_width(), 55.0));
+                            let title_rect = Rect::from_min_size(
+                                ui.min_rect().min, Vec2::new(ui.available_width(), 55.0),
+                            );
                             let drag = ui.interact(title_rect, Id::new("window_drag_region"), Sense::click_and_drag());
                             if drag.drag_started() {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                             }
                             self.draw_title_bar(ctx, ui);
                             ui.painter().line_segment(
-                                [Pos2::new(ui.min_rect().left(), ui.cursor().top()), Pos2::new(ui.min_rect().right(), ui.cursor().top())],
+                                [Pos2::new(ui.min_rect().left(), ui.cursor().top()),
+                                 Pos2::new(ui.min_rect().right(), ui.cursor().top())],
                                 Stroke::new(0.8, Self::line()),
                             );
-
                             ui.allocate_ui_with_layout(
                                 Vec2::new(ui.available_width(), ui.available_height()),
                                 Layout::left_to_right(Align::Min),
@@ -581,14 +388,10 @@ fn main() -> eframe::Result<()> {
             .with_resizable(true),
         ..Default::default()
     };
-    eframe::run_native(
-        "Missive",
-        options,
-        Box::new(|cc| {
-            cc.egui_ctx.set_visuals(egui::Visuals::light());
-            Ok(Box::new(MissiveApp::default()))
-        }),
-    )
+    eframe::run_native("Missive", options, Box::new(|cc| {
+        cc.egui_ctx.set_visuals(egui::Visuals::light());
+        Ok(Box::new(MissiveApp::default()))
+    }))
 }
 
 #[cfg(test)]
