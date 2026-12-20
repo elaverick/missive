@@ -1,8 +1,8 @@
 //! Microsoft Graph sign-in and inbox retrieval for the Missive desktop client.
 //!
 //! Authentication uses OAuth 2.0 authorization code + PKCE in the user's
-//! system browser. The loopback listener is bound to an ephemeral loopback
-//! port and exists only for the duration of sign-in. Access and refresh tokens
+//! system browser. The callback listener binds localhost on an ephemeral port
+//! and exists only for the duration of sign-in. Access and refresh tokens
 //! are held only by the in-memory session.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -10,7 +10,7 @@ use reqwest::blocking::Client;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -244,7 +244,7 @@ pub fn begin_inbox_fetch(
 }
 
 fn sign_in(client_id: &str) -> Result<MicrosoftSession, String> {
-    let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))
+    let listener = TcpListener::bind(("localhost", 0))
         .map_err(|error| format!("Could not open the local Microsoft sign-in callback: {error}"))?;
     listener
         .set_nonblocking(true)
@@ -429,6 +429,7 @@ fn write_callback_response(stream: &mut TcpStream, status: u16, message: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
 
     fn callback_result(target: &str, state: &str) -> Option<String> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
