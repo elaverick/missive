@@ -259,24 +259,31 @@ jobs:
               test "$date_diff_value" -eq 0
 
               # The scrollbar must actually appear in the right-hand gutter.
-              gutter_diff=$(compare -metric AE -crop 14x420+336+150 "$no_bar" "$with_bar" null: 2>&1 || true)
+              gutter_diff=$(compare -metric AE -crop 14x420+362+150 "$no_bar" "$with_bar" null: 2>&1 || true)
               gutter_diff_value=${gutter_diff%% *}
               echo "${appearance} scrollbar gutter pixel changes: $gutter_diff_value"
               test "$gutter_diff_value" -gt 50
 
               # The visible track must exactly match the surrounding paper.
-              track_pixel=$(convert "$with_bar" -format "%[pixel:p{342,690}]" info:)
+              track_pixel=$(convert "$with_bar" -format "%[pixel:p{368,690}]" info:)
               paper_pixel=$(convert "$with_bar" -format "%[pixel:p{380,690}]" info:)
               echo "${appearance} scrollbar track=$track_pixel paper=$paper_pixel"
               test "$track_pixel" = "$paper_pixel"
+
+              # The reserved gutter between the final text pixel and the
+              # scrollbar must remain clear, even across a selected row.
+              gutter_pixel=$(convert "$with_bar" -format "%[pixel:p{362,160}]" info:)
+              row_background=$(convert "$with_bar" -format "%[pixel:p{380,160}]" info:)
+              echo "${appearance} content-to-scrollbar gap=$gutter_pixel background=$row_background"
+              test "$gutter_pixel" = "$row_background"
             done
 
             # The selected dark-mode row stays dark, while its sender text
             # remains light enough to read against it.
-            selected_pixel=$(convert artifacts/missive-inbox-dark-scrollbar.png -format "%[pixel:p{330,164}]" info:)
+            selected_pixel=$(convert artifacts/missive-inbox-dark-scrollbar.png -format "%[pixel:p{60,164}]" info:)
             sender_brightness=$(convert artifacts/missive-inbox-dark-scrollbar.png -crop 150x18+42+109 +repage -colorspace gray -format "%[fx:maxima]" info:)
             echo "Dark selection fill=$selected_pixel; sender text maximum brightness=$sender_brightness"
-            test "$selected_pixel" = "srgb(48,49,47)"
+            test "$selected_pixel" = "srgb(16,17,16)"
             awk -v brightness="$sender_brightness" "BEGIN { exit !(brightness > 0.65) }"
           '
 
