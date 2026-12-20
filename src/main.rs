@@ -502,8 +502,7 @@ impl MissiveApp {
             let eased = t * t * (3.0 - 2.0 * t);
             let alpha = (eased * 246.0) as u8;
             let y = egui::lerp(gradient_rect.top()..=gradient_rect.bottom(), t);
-            let color =
-                Color32::from_rgba_unmultiplied(paper.r(), paper.g(), paper.b(), alpha);
+            let color = Color32::from_rgba_unmultiplied(paper.r(), paper.g(), paper.b(), alpha);
             mesh.colored_vertex(Pos2::new(gradient_rect.left(), y), color);
             mesh.colored_vertex(Pos2::new(gradient_rect.right(), y), color);
             if stop > 0 {
