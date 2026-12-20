@@ -114,13 +114,15 @@ jobs:
             sleep 0.3
             import -window "$window_id" artifacts/missive-ui.png
 
-            # Hover the status dot to reveal the three window controls.
-            xdotool mousemove --sync 1078 119
+            # Hover the status dot in the full-window title bar to reveal
+            # the controls. The dot is at the far-right edge of the 1200px view.
+            xdotool mousemove --sync 1174 32
             sleep 0.45
             import -window "$window_id" artifacts/missive-controls-hover.png
 
-            # Hover the compact search affordance to capture its eased expansion.
-            xdotool mousemove --sync 910 119
+            # Hover the search affordance in the title bar to capture the
+            # expanded rounded search field.
+            xdotool mousemove --sync 1020 32
             sleep 0.55
             import -window "$window_id" artifacts/missive-search-hover.png
 
@@ -135,6 +137,12 @@ jobs:
               capture_colors=$(identify -format "%k" "$capture")
               test "$capture_colors" -gt 100
             done
+
+            controls_diff=$(compare -metric AE artifacts/missive-ui.png artifacts/missive-controls-hover.png null: 2>&1 || true)
+            search_diff=$(compare -metric AE artifacts/missive-ui.png artifacts/missive-search-hover.png null: 2>&1 || true)
+            echo "Changed pixels: controls hover=$controls_diff, search hover=$search_diff"
+            test "$controls_diff" -gt 20
+            test "$search_diff" -gt 100
 
             kill "$app_pid" 2>/dev/null || true
             wait "$app_pid" 2>/dev/null || true
