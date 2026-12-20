@@ -97,15 +97,15 @@ impl Archive {
             let mut statement = self.connection.prepare(
                 "SELECT id, raw_sha256, is_unread FROM messages WHERE raw_size_bytes > 0 ORDER BY id"
             )?;
-            statement
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, i64>(2)? != 0,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?
+            let rows = statement.query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)? != 0,
+                ))
+            })?;
+            let records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+            records
         };
 
         let mut refreshed = 0usize;
@@ -114,11 +114,11 @@ impl Archive {
                 let mut statement = self.connection.prepare(
                     "SELECT kind, value FROM labels WHERE message_id = ?1 ORDER BY id"
                 )?;
-                statement
-                    .query_map([id], |row| {
-                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()?
+                let rows = statement.query_map([id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?;
+                let labels = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+                labels
             };
 
             let Ok(raw_mime) = self.blobs.read(&sha256) else {
