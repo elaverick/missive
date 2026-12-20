@@ -639,7 +639,11 @@ impl MissiveApp {
             ui.painter().text(
                 Pos2::new(
                     value_x,
-                    row.top() + if multiline { 7.0 } else { row.center().y },
+                    if multiline {
+                        row.top() + 7.0
+                    } else {
+                        row.center().y
+                    },
                 ),
                 if multiline {
                     Align2::LEFT_TOP
