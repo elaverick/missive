@@ -140,15 +140,18 @@ jobs:
 
             controls_diff=$(compare -metric AE artifacts/missive-ui.png artifacts/missive-controls-hover.png null: 2>&1 || true)
             search_diff=$(compare -metric AE artifacts/missive-ui.png artifacts/missive-search-hover.png null: 2>&1 || true)
-            echo "Changed pixels: controls hover=$controls_diff, search hover=$search_diff"
-            test "$controls_diff" -gt 20
-            test "$search_diff" -gt 100
+            controls_diff_value=${controls_diff%% *}
+            search_diff_value=${search_diff%% *}
+            echo "Changed pixels: controls hover=$controls_diff_value, search hover=$search_diff_value"
+            test "$controls_diff_value" -gt 20
+            test "$search_diff_value" -gt 100
 
             kill "$app_pid" 2>/dev/null || true
             wait "$app_pid" 2>/dev/null || true
           '
 
       - name: Upload UI screenshot
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: missive-ui-screenshot
