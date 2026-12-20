@@ -1239,6 +1239,17 @@ impl MissiveApp {
     }
 
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
+        // Keep the scrollbar visually separate from the message cards.
+        // The right inset creates a quiet gutter, while the narrow rounded
+        // handle reads as a single pill rather than a hard-edged track.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle {
+            floating: true,
+            bar_width: 5.0,
+            bar_outer_margin: 5.0,
+            bar_inner_margin: 2.0,
+            ..ui.spacing().scroll
+        };
+        ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
         ui.set_width(ui.available_width());
         let query = self.search.to_lowercase();
         let scrollbar_visibility = if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
