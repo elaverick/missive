@@ -593,7 +593,7 @@ impl MissiveApp {
                                     ui.add_space(34.0);
                                     Self::text(ui, email.time, Self::sans(11.5), Self::muted());
                                 });
-                                ui.add_space(26.0);
+                                ui.add_space(14.0);
                                 ui.horizontal(|ui| {
                                     ui.add_space(34.0);
                                     Self::text(
@@ -609,7 +609,7 @@ impl MissiveApp {
                                         ui.add_space(34.0);
                                         ui.allocate_ui_with_layout(
                                             Vec2::new(
-                                                ui.available_width().max(100.0),
+                                                (ui.available_width() - 22.0).max(100.0),
                                                 1.0,
                                             ),
                                             Layout::top_down(Align::Min),
