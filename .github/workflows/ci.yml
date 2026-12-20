@@ -80,7 +80,7 @@ jobs:
           mkdir -p artifacts
           xvfb-run -a -s "-screen 0 1200x760x24 -nolisten tcp" bash -euo pipefail -c '
             export LIBGL_ALWAYS_SOFTWARE=1
-            timeout 20s cargo run --release --locked > /tmp/missive-ui.log 2>&1 &
+            MISSIVE_SETTINGS_PREVIEW=1 timeout 20s cargo run --release --locked > /tmp/missive-ui.log 2>&1 &
             app_pid=$!
 
             window_id=""
@@ -108,23 +108,48 @@ jobs:
               exit 1
             fi
 
-            # Default state: keep the pointer outside the window so the
-            # status dot is shown and the pane scrollbars remain hidden.
+            # Default Settings > User Profile page.
             xdotool mousemove --sync 0 0
             sleep 0.3
-            import -window "$window_id" artifacts/missive-ui.png
+            import -window "$window_id" artifacts/missive-settings-user.png
+            cp artifacts/missive-settings-user.png artifacts/missive-ui.png
 
-            # Hover the status dot in the full-window title bar to reveal
-            # the controls. The dot is at the far-right edge of the 1200px view.
+            # Window-control and search hover states remain part of the UI smoke test.
             xdotool mousemove --sync 1174 32
             sleep 0.45
             import -window "$window_id" artifacts/missive-controls-hover.png
-
-            # Hover the search affordance in the title bar to capture the
-            # expanded rounded search field.
             xdotool mousemove --sync 1020 32
             sleep 0.55
             import -window "$window_id" artifacts/missive-search-hover.png
+
+            # Settings navigation: accounts, account dialog, stillness, typography,
+            # flow/archive and privacy. Sidebar items sit in the left 170px.
+            xdotool mousemove --sync 86 140 click 1
+            sleep 0.3
+            xdotool mousemove --sync 0 0
+            import -window "$window_id" artifacts/missive-settings-accounts.png
+
+            # Open the add-account dialog from the link action near the lower
+            # portion of the accounts content.
+            xdotool mousemove --sync 270 420 click 1
+            sleep 0.35
+            import -window "$window_id" artifacts/missive-settings-account-dialog.png
+            xdotool key Escape
+            sleep 0.2
+
+            xdotool mousemove --sync 86 176 click 1
+            sleep 0.25
+            import -window "$window_id" artifacts/missive-settings-stillness.png
+            xdotool mousemove --sync 86 212 click 1
+            sleep 0.25
+            import -window "$window_id" artifacts/missive-settings-reading-type.png
+            xdotool mousemove --sync 86 248 click 1
+            sleep 0.25
+            import -window "$window_id" artifacts/missive-settings-flow-archive.png
+            xdotool mousemove --sync 86 284 click 1
+            sleep 0.25
+            xdotool mousemove --sync 0 0
+            import -window "$window_id" artifacts/missive-settings-data-privacy.png
 
             dimensions=$(identify -format "%wx%h" artifacts/missive-ui.png)
             colors=$(identify -format "%k" artifacts/missive-ui.png)
@@ -133,9 +158,13 @@ jobs:
             test "$dimensions" = "1200x760"
             test "$colors" -gt 100
             test "$body_colors" -gt 50
-            for capture in artifacts/missive-controls-hover.png artifacts/missive-search-hover.png; do
+            for capture in artifacts/*.png; do
               capture_colors=$(identify -format "%k" "$capture")
               test "$capture_colors" -gt 100
+            done
+            for capture in artifacts/missive-settings-accounts.png artifacts/missive-settings-stillness.png artifacts/missive-settings-reading-type.png artifacts/missive-settings-flow-archive.png artifacts/missive-settings-data-privacy.png artifacts/missive-settings-account-dialog.png; do
+              capture_dimensions=$(identify -format "%wx%h" "$capture")
+              test "$capture_dimensions" = "1200x760"
             done
 
             controls_diff=$(compare -metric AE artifacts/missive-ui.png artifacts/missive-controls-hover.png null: 2>&1 || true)
