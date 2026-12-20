@@ -2150,10 +2150,8 @@ mod tests {
 
     #[test]
     fn search_hover_target_excludes_the_compose_button_hit_area() {
-        let search_zone =
-            Rect::from_min_size(Pos2::new(800.0, 10.0), Vec2::new(194.0, 32.0));
-        let compose_rect =
-            Rect::from_min_size(Pos2::new(830.0, 10.0), Vec2::new(82.0, 32.0));
+        let search_zone = Rect::from_min_size(Pos2::new(800.0, 10.0), Vec2::new(194.0, 32.0));
+        let compose_rect = Rect::from_min_size(Pos2::new(830.0, 10.0), Vec2::new(82.0, 32.0));
 
         assert!(MissiveApp::pointer_over_search(
             Some(Pos2::new(810.0, 26.0)),
