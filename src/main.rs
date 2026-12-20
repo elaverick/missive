@@ -459,17 +459,22 @@ impl MissiveApp {
             )
         };
 
+        let is_close = matches!(control, WindowControl::Close);
+        let dark_mode = DARK_MODE.load(Ordering::Relaxed);
+
         if response.hovered() && reveal > 0.8 {
-            let background = if matches!(control, WindowControl::Close) {
-                Color32::from_rgb(190, 72, 61)
+            let background = if is_close {
+                // Reuse the compose toolbar's restrained taupe/brown accent
+                // instead of introducing a saturated warning red.
+                Self::compose_button_hover_fill(dark_mode)
             } else {
                 Color32::from_rgb(240, 237, 227)
             };
             ui.painter().rect_filled(rect, 5.0, with_reveal(background));
         }
 
-        let foreground = if matches!(control, WindowControl::Close) && response.hovered() {
-            Color32::WHITE
+        let foreground = if is_close && response.hovered() {
+            Self::compose_button_hover_text(dark_mode)
         } else if response.hovered() {
             Self::ink()
         } else {
