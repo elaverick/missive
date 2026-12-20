@@ -749,8 +749,7 @@ impl eframe::App for MissiveApp {
                         Layout::left_to_right(Align::Min),
                         |ui| {
                             ui.add_space(26.0);
-                            let list_width =
-                                (ui.available_width() * 0.34).clamp(270.0, 330.0);
+                            let list_width = (ui.available_width() * 0.34).clamp(270.0, 330.0);
                             ui.allocate_ui_with_layout(
                                 Vec2::new(list_width, content_height),
                                 Layout::top_down(Align::Min),
