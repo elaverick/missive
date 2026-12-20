@@ -119,8 +119,7 @@ impl MissiveApp {
     }
 
     fn window_control_button(ui: &mut egui::Ui, glyph: &str, close_button: bool) -> bool {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(36.0, 32.0), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(36.0, 32.0), Sense::click());
 
         let background = if response.hovered() {
             if close_button {
@@ -192,8 +191,7 @@ impl MissiveApp {
                 // Keep the status dot at the far right, with three distinct,
                 // generously-sized targets immediately to its left.
                 ui.add_space(12.0);
-                let (dot_rect, _) =
-                    ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
+                let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(16.0, 32.0), Sense::hover());
                 ui.painter().circle_filled(
                     dot_rect.center(),
                     4.0,
@@ -205,9 +203,7 @@ impl MissiveApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
 
-                let maximized = ctx.input(|input| {
-                    input.viewport().maximized.unwrap_or(false)
-                });
+                let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
                 if Self::window_control_button(ui, if maximized { "❐" } else { "□" }, false) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                 }
@@ -486,18 +482,12 @@ impl MissiveApp {
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(Self::paper())
-                    .inner_margin(Margin::ZERO),
-            )
+            .frame(Frame::new().fill(Self::paper()).inner_margin(Margin::ZERO))
             .show(ctx, |ui| {
                 // This is the native window's client area: no second card or
                 // inset application frame inside it.
-                let title_rect = Rect::from_min_size(
-                    ui.min_rect().min,
-                    Vec2::new(ui.available_width(), 58.0),
-                );
+                let title_rect =
+                    Rect::from_min_size(ui.min_rect().min, Vec2::new(ui.available_width(), 58.0));
                 let drag = ui.interact(
                     title_rect,
                     Id::new("window_drag_region"),
@@ -517,30 +507,26 @@ impl eframe::App for MissiveApp {
                 );
 
                 let content_size = ui.available_size();
-                ui.allocate_ui_with_layout(
-                    content_size,
-                    Layout::left_to_right(Align::Min),
-                    |ui| {
-                        ui.add_space(22.0);
-                        let content_height = ui.available_height();
-                        let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
+                ui.allocate_ui_with_layout(content_size, Layout::left_to_right(Align::Min), |ui| {
+                    ui.add_space(22.0);
+                    let content_height = ui.available_height();
+                    let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
 
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(list_width, content_height),
-                            Layout::top_down(Align::Min),
-                            |ui| self.draw_message_list(ui),
-                        );
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(list_width, content_height),
+                        Layout::top_down(Align::Min),
+                        |ui| self.draw_message_list(ui),
+                    );
 
-                        ui.add_space(24.0);
-                        let reading_width = (ui.available_width() - 22.0).max(200.0);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(reading_width, content_height),
-                            Layout::top_down(Align::Min),
-                            |ui| self.draw_reading_pane(ui),
-                        );
-                        ui.add_space(22.0);
-                    },
-                );
+                    ui.add_space(24.0);
+                    let reading_width = (ui.available_width() - 22.0).max(200.0);
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(reading_width, content_height),
+                        Layout::top_down(Align::Min),
+                        |ui| self.draw_reading_pane(ui),
+                    );
+                    ui.add_space(22.0);
+                });
             });
 
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
