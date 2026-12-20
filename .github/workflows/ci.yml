@@ -238,6 +238,11 @@ jobs:
               sleep 0.5
               import -window "$window_id" "artifacts/missive-inbox-${appearance}-scrollbar.png"
 
+              # Hover the second message independently of the selected row.
+              xdotool mousemove --sync 342 200
+              sleep 0.35
+              import -window "$window_id" "artifacts/missive-inbox-${appearance}-hover.png"
+
               kill "$app_pid" 2>/dev/null || true
               wait "$app_pid" 2>/dev/null || true
             }
@@ -285,6 +290,14 @@ jobs:
             echo "Dark selection fill=$selected_pixel; sender text maximum brightness=$sender_brightness"
             test "$selected_pixel" = "srgb(16,17,16)"
             awk -v brightness="$sender_brightness" "BEGIN { exit !(brightness > 0.65) }"
+
+            # Dark-mode hover must stay close to the charcoal paper, while
+            # remaining visibly distinct from the near-black selected row.
+            dark_hover_pixel=$(convert artifacts/missive-inbox-dark-hover.png -format "%[pixel:p{60,200}]" info:)
+            light_hover_pixel=$(convert artifacts/missive-inbox-light-hover.png -format "%[pixel:p{60,200}]" info:)
+            echo "Hover fills: dark=$dark_hover_pixel; light=$light_hover_pixel"
+            test "$dark_hover_pixel" = "srgb(26,27,25)"
+            test "$light_hover_pixel" = "srgb(250,248,241)"
           '
 
       - name: Upload UI screenshot
