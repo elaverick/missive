@@ -391,7 +391,7 @@ impl MissiveApp {
             .scroll_bar_visibility(scrollbar_visibility)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(34.0);
+                ui.add_space(6.0);
                 for (index, email) in EMAILS.iter().enumerate() {
                     if !query.is_empty()
                         && !format!("{} {} {}", email.sender, email.subject, email.preview)
@@ -719,7 +719,7 @@ impl eframe::App for MissiveApp {
                                     Stroke::new(0.8, Self::line()),
                                 );
 
-                                let content_height = (ui.available_height() - 38.0).max(140.0);
+                                let content_height = (ui.available_height() - 72.0).max(140.0);
                                 ui.add_space(34.0);
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(ui.available_width(), content_height),
