@@ -286,7 +286,7 @@ fn sign_in(client_id: &str) -> Result<MicrosoftSession, String> {
     let response = client
         .post(format!("{AUTHORITY}/token"))
         .form(&[
-            ("client_id", client_id),
+            ("client_id", client_id.to_string()),
             ("grant_type", "authorization_code".to_string()),
             ("code", code),
             ("redirect_uri", redirect_uri),
@@ -430,6 +430,19 @@ fn write_callback_response(stream: &mut TcpStream, status: u16, message: &str) -
 mod tests {
     use super::*;
 
+    fn callback_result(target: &str, state: &str) -> Option<String> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut browser = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut callback, _) = listener.accept().unwrap();
+        write!(
+            browser,
+            "GET {target} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        read_callback(&mut callback, port, state).unwrap()
+    }
+
     #[test]
     fn graph_links_are_limited_to_the_graph_service() {
         let valid = Url::parse("https://graph.microsoft.com/v1.0/me/messages").unwrap();
@@ -445,20 +458,61 @@ mod tests {
     }
 
     #[test]
-    fn callback_parser_rejects_an_unexpected_path_and_state() {
-        // The loopback callback is deliberately state-bound and accepts only
-        // the root path registered with Microsoft.
-        let mut stream = TcpStream::connect("127.0.0.1:9").err();
-        assert!(stream.is_some());
+    fn callback_requires_the_root_path_and_matching_state() {
+        assert_eq!(
+            callback_result("/?code=auth-code&state=correct", "correct"),
+            Some("auth-code".to_string())
+        );
+        assert_eq!(
+            callback_result("/?code=auth-code&state=incorrect", "correct"),
+            None
+        );
+        assert_eq!(
+            callback_result("/unexpected?code=auth-code&state=correct", "correct"),
+            None
+        );
     }
 
     #[test]
     fn token_response_requires_an_access_token() {
-        let response = reqwest::blocking::Client::new()
-            .post("http://127.0.0.1:9")
-            .build()
+        let payload = serde_json::json!({
+            "access_token": "access",
+            "refresh_token": "refresh",
+            "expires_in": 3600
+        });
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).unwrap();
+            let body = payload.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
             .unwrap();
-        let _ = response;
-        assert_eq!(SCOPES, "openid profile offline_access User.Read Mail.Read");
+        });
+
+        let response = Client::new()
+            .post(format!("http://{address}/token"))
+            .send()
+            .unwrap();
+        let tokens = parse_token_response(response).unwrap();
+        server.join().unwrap();
+        assert_eq!(tokens.access_token, "access");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("refresh"));
+        assert_eq!(tokens.expires_in, 3600);
+    }
+
+    #[test]
+    fn requested_permissions_remain_read_only() {
+        assert!(SCOPES.split_whitespace().any(|scope| scope == "Mail.Read"));
+        assert!(SCOPES.split_whitespace().any(|scope| scope == "User.Read"));
+        assert!(SCOPES.split_whitespace().any(|scope| scope == "offline_access"));
+        assert!(!SCOPES.split_whitespace().any(|scope| scope == "Mail.ReadWrite"));
+        assert!(!SCOPES.split_whitespace().any(|scope| scope == "Mail.Send"));
     }
 }
