@@ -36,12 +36,16 @@ struct Email {
     message_id: String,
 }
 
+fn compact_list_text(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 impl From<MessageRecord> for Email {
     fn from(message: MessageRecord) -> Self {
         Self {
-            sender: message.sender_name.to_lowercase(),
-            subject: message.subject,
-            preview: message.preview,
+            sender: compact_list_text(&message.sender_name).to_lowercase(),
+            subject: compact_list_text(&message.subject),
+            preview: compact_list_text(&message.preview),
             date: message.display_date,
             address: message.sender_address,
             time: message.display_time,
@@ -1739,7 +1743,11 @@ impl MissiveApp {
 
                     let left = rect.left() + 16.0;
                     let top = rect.top() + 6.0;
-                    ui.painter().text(
+                    let sender_clip = Rect::from_min_max(
+                        Pos2::new(left, rect.top()),
+                        Pos2::new((rect.right() - 58.0).max(left), rect.bottom()),
+                    );
+                    ui.painter().with_clip_rect(sender_clip).text(
                         Pos2::new(left, top),
                         Align2::LEFT_TOP,
                         email.sender.as_str(),
@@ -1771,14 +1779,22 @@ impl MissiveApp {
                             ),
                         );
                     }
-                    ui.painter().text(
+                    let subject_clip = Rect::from_min_max(
+                        Pos2::new(left, top + 17.0),
+                        Pos2::new((rect.right() - 12.0).max(left), top + 34.0),
+                    );
+                    ui.painter().with_clip_rect(subject_clip).text(
                         Pos2::new(left, top + 17.0),
                         Align2::LEFT_TOP,
                         email.subject.as_str(),
                         Self::sans(13.0),
                         Self::fade_color(Self::ink(), top + 17.0, fade_start, fade_end),
                     );
-                    ui.painter().text(
+                    let preview_clip = Rect::from_min_max(
+                        Pos2::new(left, top + 36.0),
+                        Pos2::new((rect.right() - 12.0).max(left), rect.bottom() - 3.0),
+                    );
+                    ui.painter().with_clip_rect(preview_clip).text(
                         Pos2::new(left, top + 36.0),
                         Align2::LEFT_TOP,
                         email.preview.as_str(),
@@ -2407,6 +2423,14 @@ mod tests {
         assert!(middle > lower);
         assert!(lower > bottom);
         assert!(bottom >= 100);
+    }
+
+    #[test]
+    fn message_list_text_collapses_embedded_line_breaks() {
+        assert_eq!(
+            compact_list_text("first line\r\nsecond line\tthird line"),
+            "first line second line third line"
+        );
     }
 
     #[test]
