@@ -1239,39 +1239,34 @@ impl MissiveApp {
     }
 
     fn draw_message_list(&mut self, ui: &mut egui::Ui) {
-        // A floating scrollbar keeps the message rows at a constant width,
-        // so date labels never jump when the scrollbar appears. Its track is
-        // painted in the list's paper colour, leaving only a quiet pill handle.
-        let mut scroll_style = egui::style::ScrollStyle::floating();
+        // The parent layout reserves a permanent scrollbar gutter to the right
+        // of the message content. Keep the solid scrollbar allocated whenever
+        // content overflows, and animate only its handle opacity on hover.
+        let reveal_scrollbar = ui.ctx().animate_bool_responsive(
+            Id::new("message_list_scrollbar_reveal"),
+            ui.rect_contains_pointer(ui.available_rect_before_wrap()),
+        );
+        let mut scroll_style = egui::style::ScrollStyle::solid();
         scroll_style.bar_width = 5.0;
-        scroll_style.floating_width = 5.0;
-        scroll_style.bar_outer_margin = 12.0;
+        scroll_style.bar_inner_margin = 8.0;
+        scroll_style.bar_outer_margin = 6.0;
         scroll_style.foreground_color = true;
-        scroll_style.dormant_background_opacity = 1.0;
-        scroll_style.active_background_opacity = 1.0;
-        scroll_style.interact_background_opacity = 1.0;
-        scroll_style.dormant_handle_opacity = 0.72;
-        scroll_style.active_handle_opacity = 0.82;
-        scroll_style.interact_handle_opacity = 1.0;
         ui.spacing_mut().scroll = scroll_style;
 
         let visuals = ui.visuals_mut();
         visuals.extreme_bg_color = Self::paper();
+        let handle_color = Self::faint().gamma_multiply(reveal_scrollbar);
         for widget in [
             &mut visuals.widgets.inactive,
             &mut visuals.widgets.hovered,
             &mut visuals.widgets.active,
         ] {
-            widget.corner_radius = egui::CornerRadius::same(8);
-            widget.fg_stroke.color = Self::faint();
+            widget.corner_radius = egui::CornerRadius::same(4);
+            widget.fg_stroke.color = handle_color;
         }
         ui.set_width(ui.available_width());
         let query = self.search.to_lowercase();
-        let scrollbar_visibility = if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
-            egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-        } else {
-            egui::scroll_area::ScrollBarVisibility::AlwaysHidden
-        };
+        let scrollbar_visibility = egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded;
         egui::ScrollArea::vertical()
             .id_salt("message_list")
             .scroll_bar_visibility(scrollbar_visibility)
@@ -1295,16 +1290,18 @@ impl MissiveApp {
                         ui.painter().rect_filled(
                             rect.shrink2(Vec2::new(2.0, 1.0)),
                             4.0,
-                            Self::fade_color(
-                                if self.dark_mode {
-                                    Color32::from_rgb(48, 49, 47)
-                                } else {
-                                    Color32::from_rgb(249, 247, 238)
-                                },
-                                rect.center().y,
-                                fade_start,
-                                fade_end,
-                            ),
+                            if self.dark_mode {
+                                // A deliberately near-black selection contrasts
+                                // with the charcoal canvas without washing out text.
+                                Color32::from_rgb(16, 17, 16)
+                            } else {
+                                Self::fade_color(
+                                    Color32::from_rgb(249, 247, 238),
+                                    rect.center().y,
+                                    fade_start,
+                                    fade_end,
+                                )
+                            },
                         );
                     } else if response.hovered() {
                         ui.painter().rect_filled(
@@ -1335,7 +1332,7 @@ impl MissiveApp {
                     );
                     ui.painter().text(
                         // Keep metadata clear of the inset scrollbar gutter.
-                        Pos2::new(rect.right() - 22.0, top + 1.0),
+                        Pos2::new(rect.right() - 3.0, top + 1.0),
                         Align2::RIGHT_TOP,
                         email.date,
                         Self::sans(11.0),
@@ -1343,7 +1340,7 @@ impl MissiveApp {
                     );
                     if email.unread {
                         ui.painter().circle_filled(
-                            Pos2::new(rect.right() - 70.0, top + 6.0),
+                            Pos2::new(rect.right() - 42.0, top + 6.0),
                             1.5,
                             Self::fade_color(
                                 Color32::from_rgb(190, 148, 130),
@@ -1637,13 +1634,16 @@ impl eframe::App for MissiveApp {
                             |ui| {
                                 ui.add_space(26.0);
                                 let list_width = (ui.available_width() * 0.34).clamp(270.0, 330.0);
+                                // Reserve the scrollbar's full width outside
+                                // the message content so the thumb can never cover text.
+                                const SCROLLBAR_GUTTER: f32 = 19.0;
                                 ui.allocate_ui_with_layout(
-                                    Vec2::new(list_width, content_height),
+                                    Vec2::new(list_width + SCROLLBAR_GUTTER, content_height),
                                     Layout::top_down(Align::Min),
                                     |ui| self.draw_message_list(ui),
                                 );
 
-                                ui.add_space(40.0);
+                                ui.add_space(40.0 - SCROLLBAR_GUTTER);
                                 let reading_width = (ui.available_width() - 42.0).max(220.0);
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(reading_width, content_height),
