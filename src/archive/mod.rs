@@ -60,15 +60,78 @@ impl Archive {
         if let Some(parent) = database_path.as_ref().parent().filter(|path| !path.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
-        let mut connection = Connection::open(database_path)?;
-        schema::migrate(&mut connection)?;
-        Ok(Self { connection, blobs: ContentStore::new(blob_root) })
+        Self::from_connection(Connection::open(database_path)?, blob_root)
     }
 
     pub fn open_in_memory(blob_root: impl Into<PathBuf>) -> Result<Self> {
-        let mut connection = Connection::open_in_memory()?;
+        Self::from_connection(Connection::open_in_memory()?, blob_root)
+    }
+
+    fn from_connection(mut connection: Connection, blob_root: impl Into<PathBuf>) -> Result<Self> {
+        let previous_version: i64 =
+            connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         schema::migrate(&mut connection)?;
-        Ok(Self { connection, blobs: ContentStore::new(blob_root) })
+        let mut archive = Self {
+            connection,
+            blobs: ContentStore::new(blob_root),
+        };
+
+        // Version 2 also refreshes parsed message text. This is deliberately a
+        // one-time migration so previously imported HTML-heavy messages receive
+        // the improved preview extraction without reprocessing the archive on
+        // every launch.
+        if previous_version < schema::SCHEMA_VERSION {
+            archive.reparse_stored_mime_messages()?;
+            archive.connection.pragma_update(
+                None,
+                "user_version",
+                schema::SCHEMA_VERSION,
+            )?;
+        }
+
+        Ok(archive)
+    }
+
+    fn reparse_stored_mime_messages(&mut self) -> Result<usize> {
+        let records = {
+            let mut statement = self.connection.prepare(
+                "SELECT id, raw_sha256, is_unread FROM messages WHERE raw_size_bytes > 0 ORDER BY id"
+            )?;
+            statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)? != 0,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+
+        let mut refreshed = 0usize;
+        for (id, sha256, unread) in records {
+            let labels = {
+                let mut statement = self.connection.prepare(
+                    "SELECT kind, value FROM labels WHERE message_id = ?1 ORDER BY id"
+                )?;
+                statement
+                    .query_map([id], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            };
+
+            let Ok(raw_mime) = self.blobs.read(&sha256) else {
+                continue;
+            };
+            let Ok(message) = mime::parse_message(&raw_mime, unread, labels) else {
+                continue;
+            };
+            self.ingest(&message)?;
+            refreshed += 1;
+        }
+
+        Ok(refreshed)
     }
 
     pub fn seed_if_empty(&mut self) -> Result<usize> {
