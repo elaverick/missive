@@ -66,6 +66,12 @@ fn missive_font_definitions() -> egui::FontDefinitions {
     fonts
 }
 
+fn configure_egui_context(ctx: &egui::Context) {
+    // Register the bundled serif font before any widgets are laid out.
+    ctx.set_fonts(missive_font_definitions());
+    ctx.set_visuals(egui::Visuals::light());
+}
+
 impl MissiveApp {
     fn ink() -> Color32 {
         Color32::from_rgb(42, 40, 35)
@@ -542,7 +548,7 @@ fn main() -> eframe::Result<()> {
         "Missive",
         options,
         Box::new(|cc| {
-            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            configure_egui_context(&cc.egui_ctx);
             Ok(Box::new(MissiveApp::default()))
         }),
     )
@@ -564,7 +570,7 @@ mod tests {
     #[test]
     fn egui_can_layout_text_with_the_bundled_serif_font() {
         let ctx = egui::Context::default();
-        ctx.set_fonts(missive_font_definitions());
+        configure_egui_context(&ctx);
 
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             let galley = ctx.fonts(|fonts| {
