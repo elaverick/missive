@@ -152,7 +152,6 @@ impl MissiveApp {
     }
 
     fn draw_title_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        ui.set_height(58.0);
         ui.horizontal_centered(|ui| {
             ui.add_space(22.0);
             Self::text(ui, "missive", Self::serif(19.0), Self::ink());
@@ -482,50 +481,69 @@ impl MissiveApp {
 impl eframe::App for MissiveApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(Self::paper()).inner_margin(Margin::ZERO))
+            .frame(
+                Frame::new()
+                    .fill(Self::paper())
+                    .inner_margin(Margin::ZERO),
+            )
             .show(ctx, |ui| {
-                // This is the native window's client area: no second card or
-                // inset application frame inside it.
-                let title_rect =
-                    Rect::from_min_size(ui.min_rect().min, Vec2::new(ui.available_width(), 58.0));
-                let drag = ui.interact(
-                    title_rect,
-                    Id::new("window_drag_region"),
-                    Sense::click_and_drag(),
-                );
-                if drag.drag_started() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                }
-
-                self.draw_title_bar(ctx, ui);
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-                        Pos2::new(ui.min_rect().right(), ui.cursor().top()),
-                    ],
-                    Stroke::new(0.8_f32, Self::line()),
-                );
-
-                let content_size = ui.available_size();
-                ui.allocate_ui_with_layout(content_size, Layout::left_to_right(Align::Min), |ui| {
-                    ui.add_space(22.0);
-                    let content_height = ui.available_height();
-                    let list_width = (ui.available_width() * 0.34).clamp(270.0, 350.0);
+                // CentralPanel's default layout is not a top-left anchored
+                // application layout. Set it explicitly so the header stays
+                // at the top and the message area consumes the remaining
+                // client height.
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    let header_rect = Rect::from_min_size(
+                        ui.cursor().min,
+                        Vec2::new(ui.available_width(), 58.0),
+                    );
+                    let drag = ui.interact(
+                        header_rect,
+                        Id::new("window_drag_region"),
+                        Sense::click_and_drag(),
+                    );
+                    if drag.drag_started() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
 
                     ui.allocate_ui_with_layout(
-                        Vec2::new(list_width, content_height),
-                        Layout::top_down(Align::Min),
-                        |ui| self.draw_message_list(ui),
+                        Vec2::new(ui.available_width(), 58.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| self.draw_title_bar(ctx, ui),
+                    );
+                    ui.painter().line_segment(
+                        [
+                            header_rect.left_bottom(),
+                            header_rect.right_bottom(),
+                        ],
+                        Stroke::new(0.8_f32, Self::line()),
                     );
 
-                    ui.add_space(24.0);
-                    let reading_width = (ui.available_width() - 22.0).max(200.0);
+                    let content_size = ui.available_size();
                     ui.allocate_ui_with_layout(
-                        Vec2::new(reading_width, content_height),
-                        Layout::top_down(Align::Min),
-                        |ui| self.draw_reading_pane(ui),
+                        content_size,
+                        Layout::left_to_right(Align::Min),
+                        |ui| {
+                            ui.add_space(22.0);
+                            let content_height = ui.available_height();
+                            let list_width =
+                                (ui.available_width() * 0.34).clamp(270.0, 350.0);
+
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(list_width, content_height),
+                                Layout::top_down(Align::Min),
+                                |ui| self.draw_message_list(ui),
+                            );
+
+                            ui.add_space(24.0);
+                            let reading_width = (ui.available_width() - 22.0).max(200.0);
+                            ui.allocate_ui_with_layout(
+                                Vec2::new(reading_width, content_height),
+                                Layout::top_down(Align::Min),
+                                |ui| self.draw_reading_pane(ui),
+                            );
+                            ui.add_space(22.0);
+                        },
                     );
-                    ui.add_space(22.0);
                 });
             });
 
