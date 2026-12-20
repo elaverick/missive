@@ -10,6 +10,12 @@ fn temporary_root() -> std::path::PathBuf {
 fn schema_migrates_and_seeds_the_original_inbox() {
     let root = temporary_root();
     let mut archive = Archive::open(root.join("archive.sqlite3"), root.join("blobs")).unwrap();
+    let foreign_keys: i64 = archive.connection.pragma_query_value(None, "foreign_keys", |row| row.get(0)).unwrap();
+    let journal_mode: String = archive.connection.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
+    let synchronous: i64 = archive.connection.pragma_query_value(None, "synchronous", |row| row.get(0)).unwrap();
+    assert_eq!(foreign_keys, 1);
+    assert_eq!(journal_mode.to_lowercase(), "wal");
+    assert_eq!(synchronous, 2);
     assert_eq!(archive.seed_if_empty().unwrap(), 11);
     assert_eq!(archive.seed_if_empty().unwrap(), 0);
     let messages = archive.list_messages().unwrap();
