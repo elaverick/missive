@@ -247,7 +247,7 @@ impl MissiveApp {
         }
     }
 
-    fn compose_button_hover_fill(dark_mode: bool) {
+    fn compose_button_hover_fill(dark_mode: bool) -> Color32 {
         if dark_mode {
             Color32::from_rgb(53, 54, 50)
         } else {
