@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "windows")]
+use std::time::{Duration, Instant};
 
 static DARK_MODE: AtomicBool = AtomicBool::new(false);
 static COMPOSE_PLACEHOLDER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -141,6 +143,10 @@ struct MissiveApp {
     html_webview_document: Option<String>,
     html_webview_message_id: Option<String>,
     html_webview_error: Option<String>,
+    html_webview_bounds: Option<Rect>,
+    html_webview_background: Option<(u8, u8, u8, u8)>,
+    #[cfg(target_os = "windows")]
+    html_webview_create_after: Option<Instant>,
 }
 
 impl Default for MissiveApp {
@@ -243,6 +249,10 @@ impl Default for MissiveApp {
             html_webview_document: None,
             html_webview_message_id: None,
             html_webview_error: None,
+            html_webview_bounds: None,
+            html_webview_background: None,
+            #[cfg(target_os = "windows")]
+            html_webview_create_after: None,
         }
     }
 }
@@ -2386,11 +2396,31 @@ impl MissiveApp {
             (255, 254, 248, 255)
         };
 
+        // WebView2 can initialize against a parent HWND before the first
+        // top-level frame has been presented. Delay first creation briefly so
+        // the eframe window is visible and has completed its initial paint.
+        #[cfg(target_os = "windows")]
+        if self.html_webview.is_none() {
+            let create_after = *self
+                .html_webview_create_after
+                .get_or_insert_with(|| Instant::now() + Duration::from_millis(750));
+            if Instant::now() < create_after {
+                ctx.request_repaint_after(create_after.saturating_duration_since(Instant::now()));
+                return;
+            }
+            self.html_webview_create_after = None;
+        }
+
         let webview_error = if let Some(webview) = self.html_webview.as_ref() {
-            let mut failure = webview
-                .set_background_color(webview_background)
-                .err()
-                .map(|error| format!("Message view background could not be updated: {error}"));
+            let mut failure = None;
+            if self.html_webview_background != Some(webview_background) {
+                match webview.set_background_color(webview_background) {
+                    Ok(()) => self.html_webview_background = Some(webview_background),
+                    Err(error) => {
+                        failure = Some(format!("Message view background could not be updated: {error}"))
+                    }
+                }
+            }
             if failure.is_none()
                 && self.html_webview_document.as_deref() != Some(document.as_str())
             {
@@ -2399,11 +2429,13 @@ impl MissiveApp {
                     Err(error) => failure = Some(format!("Message HTML could not be loaded: {error}")),
                 }
             }
-            if failure.is_none() {
-                if let Err(error) = webview.set_bounds(child_bounds) {
-                    failure = Some(format!("Message view could not be resized: {error}"));
+            if failure.is_none() && self.html_webview_bounds != Some(bounds) {
+                match webview.set_bounds(child_bounds) {
+                    Ok(()) => self.html_webview_bounds = Some(bounds),
+                    Err(error) => failure = Some(format!("Message view could not be resized: {error}")),
                 }
             }
+            #[cfg(not(target_os = "windows"))]
             if failure.is_none() {
                 if let Err(error) = webview.set_visible(true) {
                     failure = Some(format!("Message view could not be shown: {error}"));
@@ -2414,14 +2446,24 @@ impl MissiveApp {
             match initialize_webview_platform(frame) {
                 Err(error) => Some(error),
                 Ok(()) => {
+                    let repaint_context = ctx.clone();
                     let builder = WebViewBuilder::new()
                         .with_bounds(child_bounds)
                         .with_background_color(webview_background)
+                        .with_visible(true)
                         .with_focused(false)
                         .with_html(document.clone())
-                        .with_on_page_load_handler(|_event, url| {
-                            #[cfg(debug_assertions)]
-                            eprintln!("Missive HTML view page load: {url}");
+                        .with_on_page_load_handler(move |event, url| {
+                            let event = match event {
+                                wry::PageLoadEvent::Started => "started",
+                                wry::PageLoadEvent::Finished => "finished",
+                            };
+                            eprintln!("Missive HTML view page load {event}: {url}");
+                            // WebView2 renders in a native child HWND. Request a
+                            // parent repaint after navigation so the compositor
+                            // presents the child surface without requiring an
+                            // unrelated user interaction to invalidate the host.
+                            repaint_context.request_repaint();
                         })
                         .with_javascript_disabled()
                         .with_autoplay(false)
@@ -2448,6 +2490,8 @@ impl MissiveApp {
                         Ok(webview) => {
                             self.html_webview = Some(webview);
                             self.html_webview_document = Some(document);
+                            self.html_webview_bounds = Some(bounds);
+                            self.html_webview_background = Some(webview_background);
                             None
                         }
                         Err(error) => Some(format!("Native HTML rendering is unavailable: {error}")),
@@ -2465,8 +2509,25 @@ impl MissiveApp {
     }
 
     fn hide_html_webview(&mut self) {
-        if let Some(webview) = self.html_webview.as_ref() {
-            let _ = webview.set_visible(false);
+        #[cfg(target_os = "windows")]
+        {
+            // Do not hide and later re-show a WebView2 child. Some WebView2
+            // runtimes leave the native surface blank after IsVisible toggles.
+            // Drop the child instead; the next HTML message receives a fresh,
+            // initially-visible controller.
+            self.html_webview = None;
+            self.html_webview_document = None;
+            self.html_webview_bounds = None;
+            self.html_webview_background = None;
+            self.html_webview_create_after = None;
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            if let Some(webview) = self.html_webview.as_ref() {
+                let _ = webview.set_visible(false);
+            }
+            self.html_webview_bounds = None;
         }
     }
 
@@ -2474,6 +2535,12 @@ impl MissiveApp {
         self.html_webview_error = Some(message);
         self.html_webview = None;
         self.html_webview_document = None;
+        self.html_webview_bounds = None;
+        self.html_webview_background = None;
+        #[cfg(target_os = "windows")]
+        {
+            self.html_webview_create_after = None;
+        }
         ctx.request_repaint();
     }
 }

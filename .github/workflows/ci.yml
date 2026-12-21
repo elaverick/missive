@@ -57,6 +57,149 @@ jobs:
       - name: Build release application
         run: cargo build --release --locked
 
+
+  visual-smoke-windows:
+    name: Verify WebView2 rendering
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release application
+        run: cargo build --release --locked
+
+      - name: Launch Missive and verify WebView2 pixels
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          [StructLayout(LayoutKind.Sequential)]
+          public struct MissiveWindowRect {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+          }
+          public static class MissiveUser32 {
+            [DllImport("user32.dll")]
+            public static extern bool GetWindowRect(IntPtr hWnd, out MissiveWindowRect rect);
+            [DllImport("user32.dll")]
+            public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int width, int height, bool repaint);
+            [DllImport("user32.dll")]
+            public static extern bool SetForegroundWindow(IntPtr hWnd);
+          }
+          '@
+
+          Add-Type -AssemblyName System.Drawing
+          $stdout = Join-Path $env:TEMP 'missive-webview2.stdout.log'
+          $stderr = Join-Path $env:TEMP 'missive-webview2.stderr.log'
+          $env:MISSIVE_HTML_PREVIEW = '1'
+          $app = Start-Process -FilePath "$PWD\target\release\missive.exe" -PassThru -WorkingDirectory $PWD -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+          try {
+            $handle = [IntPtr]::Zero
+            for ($attempt = 0; $attempt -lt 80; $attempt++) {
+              $app.Refresh()
+              if ($app.HasExited) {
+                throw "Missive exited before opening a window. $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))"
+              }
+              $handle = $app.MainWindowHandle
+              if ($handle -ne [IntPtr]::Zero) { break }
+              Start-Sleep -Milliseconds 250
+            }
+            if ($handle -eq [IntPtr]::Zero) {
+              throw "Missive did not expose a top-level window handle."
+            }
+
+            # Keep the app in the visible desktop, then allow WebView2 to
+            # initialize after the initial eframe frame has been presented.
+            if (-not [MissiveUser32]::MoveWindow($handle, 0, 0, 1200, 760, $true)) {
+              throw "Could not position the Missive test window."
+            }
+            [void][MissiveUser32]::SetForegroundWindow($handle)
+            Start-Sleep -Seconds 4
+
+            $nativeRect = New-Object MissiveWindowRect
+            if (-not [MissiveUser32]::GetWindowRect($handle, [ref]$nativeRect)) {
+              throw "Could not read the Missive window bounds."
+            }
+            $width = $nativeRect.Right - $nativeRect.Left
+            $height = $nativeRect.Bottom - $nativeRect.Top
+            if ($width -lt 1200 -or $height -lt 760) {
+              throw "The Windows runner desktop clipped the test window ($($width)x$($height))."
+            }
+
+            $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen(
+                $nativeRect.Left, $nativeRect.Top, 0, 0,
+                [System.Drawing.Size]::new($width, $height)
+              )
+              $bitmap.Save((Join-Path $PWD 'artifacts\missive-webview2.png'),
+                [System.Drawing.Imaging.ImageFormat]::Png)
+
+              $unique = [System.Collections.Generic.HashSet[int]]::new()
+              [long]$brightnessTotal = 0
+              [long]$sampleCount = 0
+              [long]$darkSamples = 0
+              for ($y = 294; $y -lt 624; $y += 3) {
+                for ($x = 406; $x -lt 1126; $x += 3) {
+                  $pixel = $bitmap.GetPixel($x, $y)
+                  $key = ($pixel.R -shl 16) -bor ($pixel.G -shl 8) -bor $pixel.B
+                  [void]$unique.Add($key)
+                  $brightnessTotal += [int]$pixel.R + [int]$pixel.G + [int]$pixel.B
+                  $sampleCount++
+                  if ($pixel.R -lt 35 -and $pixel.G -lt 35 -and $pixel.B -lt 35) {
+                    $darkSamples++
+                  }
+                }
+              }
+              $averageBrightness = $brightnessTotal / (3.0 * $sampleCount)
+              $darkRatio = $darkSamples / [double]$sampleCount
+              Write-Host "WebView2 HTML region: $($unique.Count) unique colours, average brightness $([math]::Round($averageBrightness, 1)), near-black samples $([math]::Round($darkRatio * 100, 1))%"
+
+              if ($unique.Count -lt 20 -or $averageBrightness -lt 150 -or $darkRatio -gt 0.2) {
+                throw "WebView2 did not paint the HTML preview into the desktop window."
+              }
+            }
+            finally {
+              $graphics.Dispose()
+              $bitmap.Dispose()
+            }
+
+            $logText = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + [Environment]::NewLine + (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
+            Write-Host $logText
+            if ($logText -notmatch 'Missive HTML view page load finished') {
+              throw "Wry did not report that the WebView2 HTML document finished loading."
+            }
+          }
+          finally {
+            if (-not $app.HasExited) {
+              Stop-Process -Id $app.Id -Force
+            }
+          }
+
+      - name: Upload WebView2 screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: missive-webview2-screenshot
+          path: artifacts/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
   visual-smoke:
     name: Capture desktop UI screenshot
     needs: verify
