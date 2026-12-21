@@ -5,6 +5,7 @@ use std::{
     fs::OpenOptions,
     io::Write,
     path::PathBuf,
+    time::{Duration, Instant},
 };
 use winit::{
     application::ApplicationHandler,
@@ -14,7 +15,6 @@ use winit::{
     platform::windows::WindowAttributesExtWindows,
     window::{Window, WindowId},
 };
-use std::time::{Duration, Instant};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
     NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
@@ -115,8 +115,8 @@ impl SmokeApp {
                     Ok(()) => append_log("MISSIVE_WEBVIEW2_DOM_QUERY_SENT"),
                     Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_DOM_QUERY_ERROR:{error}")),
                 }
-                self.webview = Some(webview);
                 window.request_redraw();
+                self.webview = Some(webview);
             }
             Err(error) => {
                 append_log(&format!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}"));
@@ -124,32 +124,6 @@ impl SmokeApp {
             }
         }
     }
-}
-
-impl ApplicationHandler for SmokeApp {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-};
-use wry::{
-    dpi::{LogicalPosition, LogicalSize},
-    NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-};
-
-fn append_log(message: &str) {
-    let path = std::env::var_os("MISSIVE_WEBVIEW2_LOG")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("missive-webview2-smoke.log"));
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{message}");
-    }
-}
-
-#[derive(Default)]
-struct SmokeApp {
-    window: Option<Window>,
-    webview: Option<WebView>,
 }
 
 impl ApplicationHandler for SmokeApp {
@@ -243,7 +217,6 @@ impl ApplicationHandler for SmokeApp {
             event_loop.set_control_flow(ControlFlow::Wait);
             self.create_webview(event_loop);
         }
-    }
     }
 
     fn window_event(
