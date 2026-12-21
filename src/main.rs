@@ -2463,6 +2463,7 @@ impl MissiveApp {
                 Err(error) => Some(error),
                 Ok(()) => {
                     let repaint_context = ctx.clone();
+                    let navigation_allowance = Arc::new(AtomicBool::new(true));
                     let builder = WebViewBuilder::new()
                         .with_bounds(child_bounds)
                         .with_background_color(webview_background)
@@ -2492,7 +2493,6 @@ impl MissiveApp {
                             // URL internally for each load_html() operation.
                             // Only an app-armed navigation is permitted; arbitrary
                             // data URLs and unrequested document changes stay blocked.
-                            let navigation_allowance = Arc::new(AtomicBool::new(true));
                             let handler_allowance = Arc::clone(&navigation_allowance);
                             move |url| {
                                 let initial_wry_document =
