@@ -1,20 +1,20 @@
 use missive::archive::{Archive, MessageRecord, SearchQuery};
 use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use missive::render::{
-    build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy, ReaderFont,
+    build_email_document, is_wry_html_data_url, navigation_policy, EmailRenderStyle,
+    NavigationPolicy, ReaderFont,
 };
 use raw_window_handle::HasWindowHandle;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use raw_window_handle::RawWindowHandle;
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, Rect as WryRect, WebView, WebViewBuilder};
-#[cfg(target_os = "windows")]
-use wry::WebViewBuilderExtWindows;
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -2474,13 +2474,36 @@ impl MissiveApp {
                         .with_clipboard(true)
                         .with_incognito(true)
                         .with_download_started_handler(|_, _| false)
-                        .with_navigation_handler(|url| match navigation_policy(&url) {
-                            NavigationPolicy::AllowInView => true,
-                            NavigationPolicy::OpenExternally => {
-                                let _ = webbrowser::open(&url);
-                                false
+                        .with_navigation_handler({
+                            // Wry uses a data:text/html;charset=utf-8;base64,
+                            // URL internally to deliver with_html() to WebView2.
+                            // Permit exactly that first internal navigation;
+                            // arbitrary data URLs and later message links stay blocked.
+                            let initial_html_navigation = Arc::new(AtomicBool::new(true));
+                            move |url| {
+                                let initial_wry_document = is_wry_html_data_url(&url)
+                                    && initial_html_navigation
+                                        .compare_exchange(
+                                            true,
+                                            false,
+                                            Ordering::Relaxed,
+                                            Ordering::Relaxed,
+                                        )
+                                        .is_ok();
+                                let policy = if initial_wry_document {
+                                    NavigationPolicy::AllowInView
+                                } else {
+                                    navigation_policy(&url)
+                                };
+                                match policy {
+                                    NavigationPolicy::AllowInView => true,
+                                    NavigationPolicy::OpenExternally => {
+                                        let _ = webbrowser::open(&url);
+                                        false
+                                    }
+                                    NavigationPolicy::Block => false,
+                                }
                             }
-                            NavigationPolicy::Block => false,
                         })
                         .with_new_window_req_handler(|url, _| {
                             if navigation_policy(&url) == NavigationPolicy::OpenExternally {
@@ -2488,15 +2511,6 @@ impl MissiveApp {
                             }
                             NewWindowResponse::Deny
                         });
-
-                    // WebView2's accelerated child surface can remain blank on
-                    // systems where its GPU process cannot share the desktop
-                    // compositor's device. Force Chromium's software path so
-                    // the embedded reader paints reliably in the native pane.
-                    #[cfg(target_os = "windows")]
-                    let builder = builder.with_additional_browser_args(
-                        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
-                    );
 
                     match builder.build_as_child(frame) {
                         Ok(webview) => {
