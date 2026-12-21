@@ -209,11 +209,29 @@ fn unix_now() -> u64 {
         .as_secs()
 }
 
+/// Resolve the Microsoft public-client ID.
+///
+/// GitHub Actions supplies this at build time through the repository variable.
+/// A runtime environment override is retained for local development.
+fn resolve_client_id(runtime: Option<&str>, build_time: Option<&str>) -> String {
+    runtime
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| build_time.filter(|value| !value.trim().is_empty()))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+pub fn configured_client_id() -> String {
+    let runtime = std::env::var("MISSIVE_MICROSOFT_CLIENT_ID").ok();
+    resolve_client_id(runtime.as_deref(), option_env!("MISSIVE_MICROSOFT_CLIENT_ID"))
+}
+
 /// Begin sign-in without blocking the egui event loop.
 pub fn begin_sign_in(client_id: String) -> Result<Receiver<Result<MicrosoftSession, String>>, String> {
     let client_id = client_id.trim().to_string();
     if client_id.is_empty() {
-        return Err("Microsoft sign-in is not configured. Set MISSIVE_MICROSOFT_CLIENT_ID to the application (client) ID from your Microsoft app registration.".to_string());
+        return Err("Microsoft sign-in is not configured. Set the MISSIVE_MICROSOFT_CLIENT_ID GitHub Actions variable for release builds, or provide it as an environment variable when running a local build.".to_string());
     }
 
     let (sender, receiver) = mpsc::channel();
@@ -506,6 +524,21 @@ mod tests {
         assert_eq!(tokens.access_token, "access");
         assert_eq!(tokens.refresh_token.as_deref(), Some("refresh"));
         assert_eq!(tokens.expires_in, 3600);
+    }
+
+    #[test]
+    fn client_id_prefers_nonempty_runtime_override_then_build_time_value() {
+        assert_eq!(
+            resolve_client_id(Some(" runtime-id "), Some("build-id")),
+            "runtime-id"
+        );
+        assert_eq!(
+            resolve_client_id(Some("  "), Some(" build-id ")),
+            "build-id"
+        );
+        assert_eq!(resolve_client_id(None, Some("build-id")), "build-id");
+        assert_eq!(resolve_client_id(None, None), "");
+        assert_eq!(resolve_client_id(Some(" "), Some(" ")), "");
     }
 
     #[test]
