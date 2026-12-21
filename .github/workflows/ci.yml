@@ -189,28 +189,36 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          xvfb-run -a -s "-screen 0 1200x760x24 -nolisten tcp" bash -euo pipefail -c '
-            set -euo pipefail
-            export LIBGL_ALWAYS_SOFTWARE=1
-            # Wait for xvfb-run's X server to accept connections before
-            # starting the native window. The direct binary can start faster
-            # than the earlier cargo-run UI check and otherwise race Xvfb.
-            if [ -z "${DISPLAY:-}" ]; then
-              echo "xvfb-run did not provide DISPLAY."
-              exit 1
+
+          # Start Xvfb directly in this step. This avoids relying on xvfb-run
+          # to propagate DISPLAY through a nested shell on the hosted runner.
+          display_number=99
+          while [ -e "/tmp/.X${display_number}-lock" ]; do
+            display_number=$((display_number + 1))
+          done
+          Xvfb ":${display_number}" -ac -screen 0 1200x760x24 -nolisten tcp >/tmp/missive-inbox-xvfb.log 2>&1 &
+          xvfb_pid=$!
+          cleanup_xvfb() {
+            kill "$xvfb_pid" 2>/dev/null || true
+            wait "$xvfb_pid" 2>/dev/null || true
+          }
+          trap cleanup_xvfb EXIT
+          export DISPLAY=":${display_number}"
+          export LIBGL_ALWAYS_SOFTWARE=1
+
+          display_ready=false
+          for attempt in $(seq 1 40); do
+            if xdotool getdisplaygeometry >/dev/null 2>&1; then
+              display_ready=true
+              break
             fi
-            display_ready=false
-            for attempt in $(seq 1 40); do
-              if xdotool getdisplaygeometry >/dev/null 2>&1; then
-                display_ready=true
-                break
-              fi
-              sleep 0.25
-            done
-            if [ "$display_ready" != true ]; then
-              echo "X server $DISPLAY did not become ready."
-              exit 1
-            fi
+            sleep 0.25
+          done
+          if [ "$display_ready" != true ]; then
+            cat /tmp/missive-inbox-xvfb.log
+            echo "X server $DISPLAY did not become ready."
+            exit 1
+          fi
 
             capture_inbox() {
               local appearance="$1"
@@ -360,8 +368,6 @@ jobs:
             echo "Hover fills: dark=$dark_hover_pixel; light=$light_hover_pixel"
             test "$dark_hover_pixel" = "srgb(26,27,25)"
             test "$light_hover_pixel" = "srgb(250,248,241)"
-          '
-
       - name: Upload UI screenshot
         if: always()
         uses: actions/upload-artifact@v4
