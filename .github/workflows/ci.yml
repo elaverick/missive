@@ -116,6 +116,17 @@ jobs:
               throw "WebView2 did not return DOM diagnostics. $logText"
             }
             Copy-Item $logPath (Join-Path $PWD 'artifacts\missive-webview2.log') -Force
+            Write-Host "WebView2 startup and DOM diagnostics:"
+            Write-Host $logText
+
+            $domLine = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_DOM_STATE:(.+)')
+            if (-not $domLine.Success) { throw "WebView2 DOM state was empty. $logText" }
+            $dom = $domLine.Groups[1].Value | ConvertFrom-Json
+            if ($dom.readyState -ne 'complete' -or
+                $dom.text -notmatch 'Page content rendered successfully' -or
+                $dom.background -ne 'rgb(255, 254, 248)') {
+              throw "WebView2 DOM did not contain the expected rendered test document: $($domLine.Groups[1].Value)"
+            }
 
             $sizeMatch = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_WINDOW_SIZE:(\d+)x(\d+)')
             if (-not $sizeMatch.Success) { throw "Smoke host did not report its window size. $logText" }
