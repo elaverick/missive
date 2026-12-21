@@ -1,15 +1,15 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use missive::render::{
-    build_email_document, is_wry_html_data_url, navigation_policy, EmailRenderStyle,
-    NavigationPolicy,
+    build_email_document, consume_wry_html_navigation_allowance, navigation_policy,
+    EmailRenderStyle, NavigationPolicy,
 };
 use std::{
     fs::OpenOptions,
     io::Write,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
     time::{Duration, Instant},
@@ -43,6 +43,11 @@ struct SmokeApp {
     document: Option<String>,
     bounds: Option<Rect>,
     create_webview_after: Option<Instant>,
+    second_document: Option<String>,
+    page_load_count: Option<Arc<AtomicUsize>>,
+    navigation_allowance: Option<Arc<AtomicBool>>,
+    second_load_started: bool,
+    second_dom_query_sent: bool,
 }
 
 impl SmokeApp {
@@ -64,6 +69,8 @@ impl SmokeApp {
         };
 
         append_log("MISSIVE_WEBVIEW2_BEGIN_CREATE_AFTER_PARENT_VISIBLE_DELAY");
+        let navigation_allowance = Arc::new(AtomicBool::new(true));
+        let page_load_count = Arc::new(AtomicUsize::new(0));
         let builder = WebViewBuilder::new()
             .with_bounds(bounds)
             // A contrasting default surface lets CI distinguish the loaded
@@ -79,17 +86,10 @@ impl SmokeApp {
             .with_incognito(true)
             .with_download_started_handler(|_, _| false)
             .with_navigation_handler({
-                let initial_html_navigation = Arc::new(AtomicBool::new(true));
+                let handler_allowance = Arc::clone(&navigation_allowance);
                 move |url| {
-                    let initial_wry_document = is_wry_html_data_url(&url)
-                        && initial_html_navigation
-                            .compare_exchange(
-                                true,
-                                false,
-                                Ordering::Relaxed,
-                                Ordering::Relaxed,
-                            )
-                            .is_ok();
+                    let initial_wry_document =
+                        consume_wry_html_navigation_allowance(&handler_allowance, &url);
                     let policy = if initial_wry_document {
                         NavigationPolicy::AllowInView
                     } else {
@@ -112,32 +112,36 @@ impl SmokeApp {
                 }
                 NewWindowResponse::Deny
             })
-            .with_on_page_load_handler(|event, url| {
-                let event = match event {
-                    wry::PageLoadEvent::Started => "STARTED",
-                    wry::PageLoadEvent::Finished => "FINISHED",
-                };
-                append_log(&format!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}"));
+            .with_on_page_load_handler({
+                let page_load_count = Arc::clone(&page_load_count);
+                move |event, url| {
+                    let event = match event {
+                        wry::PageLoadEvent::Started => "STARTED",
+                        wry::PageLoadEvent::Finished => {
+                            let completed = page_load_count.fetch_add(1, Ordering::AcqRel) + 1;
+                            append_log(&format!(
+                                "MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED_COUNT:{completed}"
+                            ));
+                            "FINISHED"
+                        }
+                    };
+                    append_log(&format!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}"));
+                }
             });
 
         match builder.build_as_child(window) {
             Ok(webview) => {
                 append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
                 append_log(&format!("MISSIVE_WEBVIEW2_URL_AFTER_LOAD:{:?}", webview.url()));
-                let dom_query = r#"JSON.stringify({
-                    title: document.title,
-                    readyState: document.readyState,
-                    text: document.body ? document.body.innerText : null,
-                    background: document.body ? getComputedStyle(document.body).backgroundColor : null
-                })"#;
-                match webview.evaluate_script_with_callback(dom_query, |result| {
-                    append_log(&format!("MISSIVE_WEBVIEW2_DOM_STATE:{result}"));
-                }) {
-                    Ok(()) => append_log("MISSIVE_WEBVIEW2_DOM_QUERY_SENT"),
-                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_DOM_QUERY_ERROR:{error}")),
-                }
                 window.request_redraw();
                 self.webview = Some(webview);
+                self.page_load_count = Some(page_load_count);
+                self.navigation_allowance = Some(navigation_allowance);
+                self.second_load_started = false;
+                self.second_dom_query_sent = false;
+                event_loop.set_control_flow(ControlFlow::WaitUntil(
+                    Instant::now() + Duration::from_millis(100),
+                ));
             }
             Err(error) => {
                 append_log(&format!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}"));
@@ -199,6 +203,20 @@ impl ApplicationHandler for SmokeApp {
             "MISSIVE_WEBVIEW2_HTML_HAS_TEXT:{}",
             document.contains("Page content rendered successfully.")
         ));
+        let second_document = match build_email_document(
+            r#"<h1>Second email loaded</h1>
+               <p>The same native WebView should now show a different message.</p>
+               <p><strong>Second message content replaced the first.</strong></p>
+               <p>This verifies that selecting another email updates the existing reader.</p>"#,
+            EmailRenderStyle::default(),
+        ) {
+            Ok(document) => document,
+            Err(error) => {
+                append_log(&format!("MISSIVE_WEBVIEW2_SECOND_DOCUMENT_ERROR:{error}"));
+                event_loop.exit();
+                return;
+            }
+        };
 
         let physical_size = window.inner_size();
         // Match the production layout: an inset child inside the parent.
@@ -221,6 +239,7 @@ impl ApplicationHandler for SmokeApp {
 
         self.window = Some(window);
         self.document = Some(document);
+        self.second_document = Some(second_document);
         self.bounds = Some(bounds);
 
         // Production waits until the parent window has been shown and had
@@ -233,6 +252,65 @@ impl ApplicationHandler for SmokeApp {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.webview.is_some() {
+            let completed = self
+                .page_load_count
+                .as_ref()
+                .map(|count| count.load(Ordering::Acquire))
+                .unwrap_or_default();
+
+            if completed >= 1 && !self.second_load_started {
+                let Some(document) = self.second_document.take() else {
+                    append_log("MISSIVE_WEBVIEW2_SECOND_LOAD_ERROR: second document is missing");
+                    event_loop.exit();
+                    return;
+                };
+                if let Some(allowance) = self.navigation_allowance.as_ref() {
+                    // Match production: arm one internal Wry HTML navigation
+                    // immediately before updating the existing WebView.
+                    allowance.store(true, Ordering::Release);
+                }
+                match self.webview.as_ref().expect("WebView was checked above").load_html(&document) {
+                    Ok(()) => {
+                        self.second_load_started = true;
+                        append_log("MISSIVE_WEBVIEW2_SECOND_HTML_LOAD_STARTED");
+                    }
+                    Err(error) => {
+                        append_log(&format!("MISSIVE_WEBVIEW2_SECOND_LOAD_ERROR:{error}"));
+                        event_loop.exit();
+                        return;
+                    }
+                }
+            } else if completed >= 2 && !self.second_dom_query_sent {
+                let dom_query = r#"JSON.stringify({
+                    title: document.title,
+                    readyState: document.readyState,
+                    text: document.body ? document.body.innerText : null,
+                    background: document.body ? getComputedStyle(document.body).backgroundColor : null
+                })"#;
+                match self
+                    .webview
+                    .as_ref()
+                    .expect("WebView was checked above")
+                    .evaluate_script_with_callback(dom_query, |result| {
+                        append_log(&format!("MISSIVE_WEBVIEW2_SECOND_DOM_STATE:{result}"));
+                    })
+                {
+                    Ok(()) => {
+                        self.second_dom_query_sent = true;
+                        append_log("MISSIVE_WEBVIEW2_SECOND_DOM_QUERY_SENT");
+                        event_loop.set_control_flow(ControlFlow::Wait);
+                    }
+                    Err(error) => {
+                        append_log(&format!("MISSIVE_WEBVIEW2_SECOND_DOM_QUERY_ERROR:{error}"));
+                        event_loop.exit();
+                        return;
+                    }
+                }
+            } else if !self.second_dom_query_sent {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(
+                    Instant::now() + Duration::from_millis(100),
+                ));
+            }
             return;
         }
         if self

@@ -109,18 +109,21 @@ jobs:
             while ((Get-Date) -lt $deadline) {
               $app.Refresh()
               if (Test-Path $logPath) { $logText = Get-Content $logPath -Raw }
-              if ($logText -match 'MISSIVE_WEBVIEW2_DOM_STATE:') { break }
+              if ($logText -match 'MISSIVE_WEBVIEW2_SECOND_DOM_STATE:') { break }
               if ($app.HasExited) { throw "Wry smoke host exited before navigation completed. $logText" }
               Start-Sleep -Milliseconds 250
             }
-            if ($logText -notmatch 'MISSIVE_WEBVIEW2_DOM_STATE:') {
-              throw "WebView2 did not return DOM diagnostics. $logText"
+            if ($logText -notmatch 'MISSIVE_WEBVIEW2_SECOND_DOM_STATE:') {
+              throw "WebView2 did not return diagnostics after the second email was loaded. $logText"
+            }
+            if ($logText -notmatch 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED_COUNT:2') {
+              throw "The existing WebView did not complete two document loads. $logText"
             }
             Copy-Item $logPath (Join-Path $PWD 'artifacts\missive-webview2.log') -Force
             Write-Host "WebView2 startup and DOM diagnostics:"
             Write-Host $logText
 
-            $domLine = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_DOM_STATE:(.+)')
+            $domLine = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_SECOND_DOM_STATE:(.+)')
             if (-not $domLine.Success) { throw "WebView2 DOM state was empty. $logText" }
             # Wry's evaluate_script_with_callback callback returns the
             # JavaScript JSON.stringify() result as a JSON-encoded string.
@@ -133,9 +136,9 @@ jobs:
             }
             Write-Host ("DOM title={0}; readyState={1}; background={2}; text={3}" -f $dom.title, $dom.readyState, $dom.background, $dom.text)
             if ($dom.readyState -notin @('interactive', 'complete') -or
-                $dom.text -notmatch 'Page content rendered successfully' -or
+                $dom.text -notmatch 'Second message content replaced the first' -or
                 $dom.background -ne 'rgb(255, 254, 248)') {
-              throw "WebView2 DOM did not contain the expected rendered test document: $($domLine.Groups[1].Value)"
+              throw "The existing WebView did not show the second email document: $($domLine.Groups[1].Value)"
             }
 
             $sizeMatch = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_WINDOW_SIZE:(\d+)x(\d+)')

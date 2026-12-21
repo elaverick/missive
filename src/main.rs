@@ -1,8 +1,8 @@
 use missive::archive::{Archive, MessageRecord, SearchQuery};
 use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use missive::render::{
-    build_email_document, is_wry_html_data_url, navigation_policy, EmailRenderStyle,
-    NavigationPolicy, ReaderFont,
+    build_email_document, consume_wry_html_navigation_allowance, navigation_policy,
+    EmailRenderStyle, NavigationPolicy, ReaderFont,
 };
 use raw_window_handle::HasWindowHandle;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -148,6 +148,7 @@ struct MissiveApp {
     html_webview_error: Option<String>,
     html_webview_bounds: Option<Rect>,
     html_webview_background: Option<(u8, u8, u8, u8)>,
+    html_webview_navigation_allowance: Option<Arc<AtomicBool>>,
     #[cfg(target_os = "windows")]
     html_webview_create_after: Option<Instant>,
 }
@@ -254,6 +255,7 @@ impl Default for MissiveApp {
             html_webview_error: None,
             html_webview_bounds: None,
             html_webview_background: None,
+            html_webview_navigation_allowance: None,
             #[cfg(target_os = "windows")]
             html_webview_create_after: None,
         }
@@ -2427,9 +2429,20 @@ impl MissiveApp {
             if failure.is_none()
                 && self.html_webview_document.as_deref() != Some(document.as_str())
             {
+                // Wry routes load_html through its internal data:text/html URL on
+                // WebView2. Re-arm exactly one such navigation for this update;
+                // the navigation handler consumes it and keeps other data URLs blocked.
+                if let Some(allowance) = self.html_webview_navigation_allowance.as_ref() {
+                    allowance.store(true, Ordering::Release);
+                }
                 match webview.load_html(&document) {
                     Ok(()) => self.html_webview_document = Some(document.clone()),
-                    Err(error) => failure = Some(format!("Message HTML could not be loaded: {error}")),
+                    Err(error) => {
+                        if let Some(allowance) = self.html_webview_navigation_allowance.as_ref() {
+                            allowance.store(false, Ordering::Release);
+                        }
+                        failure = Some(format!("Message HTML could not be loaded: {error}"));
+                    }
                 }
             }
             if failure.is_none() && self.html_webview_bounds != Some(bounds) {
@@ -2476,20 +2489,14 @@ impl MissiveApp {
                         .with_download_started_handler(|_, _| false)
                         .with_navigation_handler({
                             // Wry uses a data:text/html;charset=utf-8;base64,
-                            // URL internally to deliver with_html() to WebView2.
-                            // Permit exactly that first internal navigation;
-                            // arbitrary data URLs and later message links stay blocked.
-                            let initial_html_navigation = Arc::new(AtomicBool::new(true));
+                            // URL internally for each load_html() operation.
+                            // Only an app-armed navigation is permitted; arbitrary
+                            // data URLs and unrequested document changes stay blocked.
+                            let navigation_allowance = Arc::new(AtomicBool::new(true));
+                            let handler_allowance = Arc::clone(&navigation_allowance);
                             move |url| {
-                                let initial_wry_document = is_wry_html_data_url(&url)
-                                    && initial_html_navigation
-                                        .compare_exchange(
-                                            true,
-                                            false,
-                                            Ordering::Relaxed,
-                                            Ordering::Relaxed,
-                                        )
-                                        .is_ok();
+                                let initial_wry_document =
+                                    consume_wry_html_navigation_allowance(&handler_allowance, &url);
                                 let policy = if initial_wry_document {
                                     NavigationPolicy::AllowInView
                                 } else {
@@ -2518,6 +2525,7 @@ impl MissiveApp {
                             self.html_webview_document = Some(document);
                             self.html_webview_bounds = Some(bounds);
                             self.html_webview_background = Some(webview_background);
+                            self.html_webview_navigation_allowance = Some(navigation_allowance);
                             None
                         }
                         Err(error) => Some(format!("Native HTML rendering is unavailable: {error}")),
@@ -2545,6 +2553,7 @@ impl MissiveApp {
             self.html_webview_document = None;
             self.html_webview_bounds = None;
             self.html_webview_background = None;
+            self.html_webview_navigation_allowance = None;
             self.html_webview_create_after = None;
         }
 
@@ -2563,6 +2572,7 @@ impl MissiveApp {
         self.html_webview_document = None;
         self.html_webview_bounds = None;
         self.html_webview_background = None;
+        self.html_webview_navigation_allowance = None;
         #[cfg(target_os = "windows")]
         {
             self.html_webview_create_after = None;
