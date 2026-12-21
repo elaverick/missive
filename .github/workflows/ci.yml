@@ -90,28 +90,13 @@ jobs:
           Add-Type -TypeDefinition @'
           using System;
           using System.Runtime.InteropServices;
-          [StructLayout(LayoutKind.Sequential)]
-          public struct MissiveWindowRect {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-          }
           public static class MissiveUser32 {
-            [DllImport("user32.dll", EntryPoint = "GetWindowRect", SetLastError = true)]
-            [return: MarshalAs(UnmanagedType.Bool)]
-            private static extern bool GetWindowRectNative(IntPtr hWnd, out MissiveWindowRect rect);
-            public static MissiveWindowRect GetWindowRect(IntPtr hWnd) {
-              MissiveWindowRect rect;
-              if (!GetWindowRectNative(hWnd, out rect)) {
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-              }
-              return rect;
-            }
             [DllImport("user32.dll")]
             public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int width, int height, bool repaint);
             [DllImport("user32.dll")]
             public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll", EntryPoint = "GetSystemMetrics")]
+            public static extern int GetSystemMetrics(int index);
           }
           '@
 
@@ -144,18 +129,26 @@ jobs:
             [void][MissiveUser32]::SetForegroundWindow($handle)
             Start-Sleep -Seconds 4
 
-            $nativeRect = [MissiveUser32]::GetWindowRect($handle)
-            $width = $nativeRect.Right - $nativeRect.Left
-            $height = $nativeRect.Bottom - $nativeRect.Top
-            if ($width -lt 1200 -or $height -lt 760) {
-              throw "The Windows runner desktop clipped the test window ($($width)x$($height))."
+            $app.Refresh()
+            if ($app.HasExited) {
+              throw "Missive exited before the WebView2 screenshot. $((Get-Content $stderr -Raw -ErrorAction SilentlyContinue))"
+            }
+            $screenWidth = [MissiveUser32]::GetSystemMetrics(0)
+            $screenHeight = [MissiveUser32]::GetSystemMetrics(1)
+            if ($screenWidth -lt 1200 -or $screenHeight -lt 760) {
+              throw "The Windows runner desktop is too small ($($screenWidth)x$($screenHeight))."
             }
 
+            # Missive is borderless and positioned at (0,0), so capture the
+            # known test-window rectangle directly. This avoids querying a
+            # child/host HWND after WebView2 has attached its controller.
+            $width = 1200
+            $height = 760
             $bitmap = [System.Drawing.Bitmap]::new($width, $height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             try {
               $graphics.CopyFromScreen(
-                $nativeRect.Left, $nativeRect.Top, 0, 0,
+                0, 0, 0, 0,
                 [System.Drawing.Size]::new($width, $height)
               )
               $bitmap.Save((Join-Path $PWD 'artifacts\missive-webview2.png'),
