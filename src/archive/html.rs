@@ -49,6 +49,19 @@ mod tests {
     }
 
     #[test]
+    fn removes_embedded_html_data_urls_from_untrusted_links() {
+        let safe = sanitize_html(
+            r#"<a href="data:text/html;charset=utf-8;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">unsafe document</a>
+               <a href="data:image/png;base64,AAAA">unsafe image URL</a>"#,
+        )
+        .unwrap();
+
+        assert!(safe.as_str().contains("unsafe document"));
+        assert!(!safe.as_str().contains("data:text/html"));
+        assert!(!safe.as_str().contains("data:image/png"));
+    }
+
+    #[test]
     fn refuses_markup_that_exceeds_input_limits() {
         let oversized = format!("<p>{}</p>", "x".repeat(16 * 1024 * 1024));
         let error = sanitize_html(&oversized).unwrap_err();
