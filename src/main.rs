@@ -1,10 +1,17 @@
 use missive::archive::{Archive, MessageRecord, SearchQuery};
 use missive::microsoft::{FetchedMessage, MicrosoftSession};
+use missive::render::{
+    build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy, ReaderFont,
+};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use wry::dpi::{LogicalPosition, LogicalSize};
+use wry::{NewWindowResponse, Rect as WryRect, WebView, WebViewBuilder};
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,6 +39,7 @@ struct Email {
     address: String,
     time: String,
     body: Vec<String>,
+    body_html: Option<String>,
     unread: bool,
     message_id: String,
 }
@@ -50,6 +58,7 @@ impl From<MessageRecord> for Email {
             address: message.sender_address,
             time: message.display_time,
             body: message.body_text.split("\n\n").map(str::to_string).collect(),
+            body_html: message.body_html,
             unread: message.unread,
             message_id: message.message_id,
         }
@@ -125,6 +134,11 @@ struct MissiveApp {
     dark_mode: bool,
     flow_auto_archive: bool,
     privacy_notice: Option<String>,
+
+    html_webview: Option<WebView>,
+    html_webview_document: Option<String>,
+    html_webview_message_id: Option<String>,
+    html_webview_error: Option<String>,
 }
 
 impl Default for MissiveApp {
@@ -144,6 +158,16 @@ impl Default for MissiveApp {
                 archive = Some(store);
             }
             Err(error) => archive_notice = Some(format!("The local archive could not be opened: {error}")),
+        }
+        if std::env::var_os("MISSIVE_HTML_PREVIEW").is_some() {
+            if let Some(email) = emails.first_mut() {
+                email.body_html = Some(
+                    r#"<p>This message is rendered by Missive's native <strong>Wry</strong> WebView.</p>
+                       <p>The preview verifies real HTML layout, typography and scrolling.</p>
+                       <p><a href="https://example.com/">External links open outside Missive.</a></p>"#
+                        .to_string(),
+                );
+            }
         }
         Self {
             archive,
@@ -212,6 +236,11 @@ impl Default for MissiveApp {
             dark_mode: std::env::var_os("MISSIVE_DARK_PREVIEW").is_some(),
             flow_auto_archive: false,
             privacy_notice: None,
+
+            html_webview: None,
+            html_webview_document: None,
+            html_webview_message_id: None,
+            html_webview_error: None,
         }
     }
 }
@@ -1831,7 +1860,7 @@ impl MissiveApp {
         }
     }
 
-    fn draw_reading_pane(&mut self, ui: &mut egui::Ui) {
+    fn draw_reading_pane(&mut self, ui: &mut egui::Ui, webview_bounds: &mut Option<Rect>) {
         if self.emails.is_empty() {
             self.draw_empty_reading_pane(ui);
             return;
@@ -1914,81 +1943,92 @@ impl MissiveApp {
                     Vec2::new(pane_size.x, body_height),
                     Layout::top_down(Align::Min),
                     |ui| {
-                        let scrollbar_visibility =
-                            if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
-                                egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-                            } else {
-                                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
-                            };
-                        egui::ScrollArea::vertical()
-                            .id_salt("reading_pane")
-                            .scroll_bar_visibility(scrollbar_visibility)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.add_space(28.0);
-                                ui.horizontal(|ui| {
-                                    ui.add_space(34.0);
-                                    Self::text(
-                                        ui,
-                                        Self::sender_display_name(email.sender.as_str()).as_str(),
-                                        Self::sans(13.0),
-                                        Self::ink(),
-                                    );
-                                    ui.add_space(4.0);
-                                    Self::text(
-                                        ui,
-                                        format!("<{}>", email.address).as_str(),
-                                        Self::sans(11.5),
-                                        Self::muted(),
-                                    );
+                        ui.add_space(28.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(34.0);
+                            Self::text(
+                                ui,
+                                Self::sender_display_name(email.sender.as_str()).as_str(),
+                                Self::sans(13.0),
+                                Self::ink(),
+                            );
+                            ui.add_space(4.0);
+                            Self::text(
+                                ui,
+                                format!("<{}>", email.address).as_str(),
+                                Self::sans(11.5),
+                                Self::muted(),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.add_space(34.0);
+                            Self::text(ui, email.time.as_str(), Self::sans(11.5), Self::muted());
+                        });
+                        ui.add_space(14.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(34.0);
+                            Self::text(
+                                ui,
+                                email.subject.as_str(),
+                                reading_subject_font.clone(),
+                                Self::ink(),
+                            );
+                        });
+                        ui.add_space(22.0);
+
+                        let content_size = ui.available_size();
+                        if email.body_html.is_some() && self.html_webview_error.is_none() {
+                            let (rect, _) = ui.allocate_exact_size(content_size, Sense::hover());
+                            *webview_bounds = Some(rect.shrink(1.0));
+                        } else {
+                            egui::ScrollArea::vertical()
+                                .id_salt("reading_pane_plain_text")
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    for paragraph in &email.body {
+                                        ui.horizontal_top(|ui| {
+                                            ui.add_space(34.0);
+                                            ui.allocate_ui_with_layout(
+                                                Vec2::new(
+                                                    (ui.available_width() - 22.0).max(100.0),
+                                                    1.0,
+                                                ),
+                                                Layout::top_down(Align::Min),
+                                                |ui| {
+                                                    ui.label(
+                                                        RichText::new(paragraph.as_str())
+                                                            .font(reading_body_font.clone())
+                                                            .color(Self::ink())
+                                                            .line_height(Some(
+                                                                reading_body_size * 1.46,
+                                                            )),
+                                                    );
+                                                },
+                                            );
+                                        });
+                                        ui.add_space(22.0);
+                                    }
+                                    if self.html_webview_error.is_some() {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(34.0);
+                                            Self::text(
+                                                ui,
+                                                "HTML preview unavailable; showing plain text.",
+                                                Self::sans(10.5),
+                                                Self::muted(),
+                                            );
+                                        });
+                                    }
+                                    if let Some(notice) = &self.notice {
+                                        ui.add_space(10.0);
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(34.0);
+                                            Self::text(ui, notice, Self::sans(10.5), Self::muted());
+                                        });
+                                    }
+                                    ui.add_space(24.0);
                                 });
-                                ui.horizontal(|ui| {
-                                    ui.add_space(34.0);
-                                    Self::text(ui, email.time.as_str(), Self::sans(11.5), Self::muted());
-                                });
-                                ui.add_space(14.0);
-                                ui.horizontal(|ui| {
-                                    ui.add_space(34.0);
-                                    Self::text(
-                                        ui,
-                                        email.subject.as_str(),
-                                        reading_subject_font.clone(),
-                                        Self::ink(),
-                                    );
-                                });
-                                ui.add_space(22.0);
-                                for paragraph in &email.body {
-                                    ui.horizontal_top(|ui| {
-                                        ui.add_space(34.0);
-                                        ui.allocate_ui_with_layout(
-                                            Vec2::new(
-                                                (ui.available_width() - 22.0).max(100.0),
-                                                1.0,
-                                            ),
-                                            Layout::top_down(Align::Min),
-                                            |ui| {
-                                                ui.label(
-                                                    RichText::new(paragraph.as_str())
-                                                        .font(reading_body_font.clone())
-                                                        .color(Self::ink())
-                                                        .line_height(Some(
-                                                            reading_body_size * 1.46,
-                                                        )),
-                                                );
-                                            },
-                                        );
-                                    });
-                                    ui.add_space(22.0);
-                                }
-                                if let Some(notice) = &self.notice {
-                                    ui.add_space(10.0);
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(34.0);
-                                        Self::text(ui, notice, Self::sans(10.5), Self::muted());
-                                    });
-                                }
-                                ui.add_space(24.0);
-                            });
+                        }
                     },
                 );
                 let _ = body_slot;
@@ -2271,9 +2311,159 @@ impl MissiveApp {
     }
 }
 
+impl MissiveApp {
+    fn update_html_webview(
+        &mut self,
+        frame: &eframe::Frame,
+        ctx: &egui::Context,
+        bounds: Option<Rect>,
+    ) {
+        let Some(email) = self.emails.get(self.selected).cloned() else {
+            self.hide_html_webview();
+            pump_webview_events();
+            return;
+        };
+
+        if self.html_webview_message_id.as_deref() != Some(email.message_id.as_str()) {
+            self.html_webview_message_id = Some(email.message_id.clone());
+            self.html_webview_error = None;
+        }
+
+        let Some(bounds) = bounds.filter(|_| !self.compose_open && self.section != "settings") else {
+            self.hide_html_webview();
+            pump_webview_events();
+            return;
+        };
+        let Some(fragment) = email.body_html.as_deref() else {
+            self.hide_html_webview();
+            pump_webview_events();
+            return;
+        };
+        if self.html_webview_error.is_some() {
+            self.hide_html_webview();
+            pump_webview_events();
+            return;
+        }
+
+        let font = if self.reading_font == "Serif" {
+            ReaderFont::Serif
+        } else {
+            ReaderFont::Sans
+        };
+        let font_size_px = match self.reading_size.as_str() {
+            "Small" => 12,
+            "Large" => 15,
+            "Extra large" => 17,
+            _ => 13,
+        };
+        let document = match build_email_document(
+            fragment,
+            EmailRenderStyle {
+                dark_mode: self.dark_mode,
+                font,
+                font_size_px,
+            },
+        ) {
+            Ok(document) => document,
+            Err(error) => {
+                self.fail_html_webview(format!("Message HTML could not be rendered: {error}"), ctx);
+                return;
+            }
+        };
+        let child_bounds = WryRect {
+            position: LogicalPosition::new(bounds.left() as f64, bounds.top() as f64).into(),
+            size: LogicalSize::new(
+                bounds.width().max(1.0) as f64,
+                bounds.height().max(1.0) as f64,
+            )
+            .into(),
+        };
+
+        let webview_error = if let Some(webview) = self.html_webview.as_ref() {
+            let mut failure = None;
+            if self.html_webview_document.as_deref() != Some(document.as_str()) {
+                match webview.load_html(&document) {
+                    Ok(()) => self.html_webview_document = Some(document.clone()),
+                    Err(error) => failure = Some(format!("Message HTML could not be loaded: {error}")),
+                }
+            }
+            if failure.is_none() {
+                if let Err(error) = webview.set_bounds(child_bounds) {
+                    failure = Some(format!("Message view could not be resized: {error}"));
+                }
+            }
+            if failure.is_none() {
+                if let Err(error) = webview.set_visible(true) {
+                    failure = Some(format!("Message view could not be shown: {error}"));
+                }
+            }
+            failure
+        } else {
+            match initialize_webview_platform(frame) {
+                Err(error) => Some(error),
+                Ok(()) => {
+                    let builder = WebViewBuilder::new()
+                        .with_bounds(child_bounds)
+                        .with_html(document.clone())
+                        .with_javascript_disabled()
+                        .with_autoplay(false)
+                        .with_general_autofill_enabled(false)
+                        .with_clipboard(true)
+                        .with_incognito(true)
+                        .with_download_started_handler(|_, _| false)
+                        .with_navigation_handler(|url| match navigation_policy(&url) {
+                            NavigationPolicy::AllowInView => true,
+                            NavigationPolicy::OpenExternally => {
+                                let _ = webbrowser::open(&url);
+                                false
+                            }
+                            NavigationPolicy::Block => false,
+                        })
+                        .with_new_window_req_handler(|url, _| {
+                            if navigation_policy(&url) == NavigationPolicy::OpenExternally {
+                                let _ = webbrowser::open(&url);
+                            }
+                            NewWindowResponse::Deny
+                        });
+
+                    match builder.build_as_child(frame) {
+                        Ok(webview) => {
+                            self.html_webview = Some(webview);
+                            self.html_webview_document = Some(document);
+                            None
+                        }
+                        Err(error) => Some(format!("Native HTML rendering is unavailable: {error}")),
+                    }
+                }
+            }
+        };
+
+        if let Some(error) = webview_error {
+            self.fail_html_webview(error, ctx);
+            return;
+        }
+
+        pump_webview_events();
+    }
+
+    fn hide_html_webview(&mut self) {
+        if let Some(webview) = self.html_webview.as_ref() {
+            let _ = webview.set_visible(false);
+        }
+    }
+
+    fn fail_html_webview(&mut self, message: String, ctx: &egui::Context) {
+        self.html_webview_error = Some(message);
+        self.html_webview = None;
+        self.html_webview_document = None;
+        ctx.request_repaint();
+    }
+}
+
 impl eframe::App for MissiveApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.process_microsoft_events();
+        let mut html_webview_bounds = None;
         // Missive fills the native client area directly. The reading pane is
         // the only card in the interface; do not wrap the whole client in a
         // second rounded/shadowed container.
@@ -2335,7 +2525,7 @@ impl eframe::App for MissiveApp {
                                         if self.compose_open {
                                             self.draw_compose_pane(ui);
                                         } else {
-                                            self.draw_reading_pane(ui);
+                                            self.draw_reading_pane(ui, &mut html_webview_bounds);
                                         }
                                     },
                                 );
@@ -2347,6 +2537,8 @@ impl eframe::App for MissiveApp {
                 });
             });
 
+        self.update_html_webview(frame, ctx, html_webview_bounds);
+
         DARK_MODE.store(self.dark_mode, Ordering::Relaxed);
         ctx.set_visuals(if self.dark_mode {
             egui::Visuals::dark()
@@ -2356,6 +2548,55 @@ impl eframe::App for MissiveApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
     }
 }
+
+#[cfg(target_os = "linux")]
+static GTK_WEBVIEW_INIT: OnceLock<Result<(), String>> = OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn initialize_webview_platform(frame: &eframe::Frame) -> Result<(), String> {
+    let handle = frame
+        .window_handle()
+        .map_err(|error| format!("Cannot access the native window handle: {error}"))?;
+
+    match handle.as_raw() {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => {}
+        RawWindowHandle::Wayland(_) => {
+            return Err(
+                "Wry child rendering currently requires an X11 window. Plain-text reading remains available on Wayland."
+                    .to_string(),
+            );
+        }
+        _ => {
+            return Err(
+                "Wry could not use this Linux window backend. Plain-text reading remains available."
+                    .to_string(),
+            );
+        }
+    }
+
+    GTK_WEBVIEW_INIT
+        .get_or_init(|| {
+            gtk::init().map_err(|error| format!("GTK could not initialize for Wry: {error}"))
+        })
+        .clone()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn initialize_webview_platform(_frame: &eframe::Frame) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn pump_webview_events() {
+    if matches!(GTK_WEBVIEW_INIT.get(), Some(Ok(()))) {
+        while gtk::events_pending() {
+            gtk::main_iteration_do(false);
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pump_webview_events() {}
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
