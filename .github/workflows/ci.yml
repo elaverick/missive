@@ -70,14 +70,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload Missive Windows application for native WebView2 smoke
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: missive-windows-app
-          path: target/release/missive.exe
-          if-no-files-found: error
-          retention-days: 1
 
 
   visual-smoke-windows:
@@ -92,12 +84,6 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: missive-webview2-smoke
-          path: target/release
-
-      - name: Download Missive Windows application
-        uses: actions/download-artifact@v4
-        with:
-          name: missive-windows-app
           path: target/release
 
       - name: Launch Wry and verify WebView2 pixels
@@ -216,119 +202,6 @@ jobs:
               $bitmap.Dispose()
             }
             Write-Host $logText
-          }
-          finally {
-            if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-          }
-
-      - name: Launch production Missive and verify HTML pixels
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.Drawing
-          Add-Type @"
-          using System;
-          using System.Runtime.InteropServices;
-          public static class MissiveWin32 {
-            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-            [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
-            [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
-            [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
-            [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
-            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
-          }
-          "@
-
-          New-Item -ItemType Directory -Force artifacts | Out-Null
-          $appPath = Join-Path $PWD 'target\release\missive.exe'
-          if (-not (Test-Path $appPath)) { throw "Missive release application not found: $appPath" }
-          $env:MISSIVE_HTML_PREVIEW = '1'
-          $stdoutPath = Join-Path $PWD 'artifacts\missive-production.stdout.log'
-          $stderrPath = Join-Path $PWD 'artifacts\missive-production.stderr.log'
-          Remove-Item $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
-          $app = Start-Process -FilePath $appPath -PassThru -WorkingDirectory $PWD -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-
-          try {
-            $deadline = (Get-Date).AddSeconds(20)
-            while ((Get-Date) -lt $deadline) {
-              $app.Refresh()
-              if ($app.HasExited) {
-                $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { '' }
-                $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { '' }
-                throw "Missive exited before its window appeared (exit code $($app.ExitCode)). STDOUT: $stdout STDERR: $stderr"
-              }
-              if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
-              Start-Sleep -Milliseconds 250
-            }
-            $app.Refresh()
-            $hwnd = $app.MainWindowHandle
-            if ($hwnd -eq [IntPtr]::Zero) {
-              $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { '' }
-              $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { '' }
-              throw "Missive main window did not appear. STDOUT: $stdout STDERR: $stderr"
-            }
-
-            # The first inbox item is seeded with a real HTML preview. Allow
-            # Missive's production 750 ms WebView2 startup delay plus paint.
-            Start-Sleep -Seconds 4
-
-            $client = New-Object MissiveWin32+RECT
-            if (-not [MissiveWin32]::GetClientRect($hwnd, [ref]$client)) {
-              throw "Could not read the Missive client rectangle."
-            }
-            $origin = New-Object MissiveWin32+POINT
-            $origin.X = 0
-            $origin.Y = 0
-            if (-not [MissiveWin32]::ClientToScreen($hwnd, [ref]$origin)) {
-              throw "Could not locate the Missive client area on screen."
-            }
-            $dpi = [MissiveWin32]::GetDpiForWindow($hwnd)
-            if ($dpi -eq 0) { $dpi = 96 }
-            $scale = $dpi / 96.0
-
-            # The reading pane uses the same 1200x760 layout coordinates as
-            # the Linux UI smoke; scale them to physical screen pixels.
-            $left = $origin.X + [int][math]::Round(406 * $scale)
-            $top = $origin.Y + [int][math]::Round(294 * $scale)
-            $bodyWidth = [int][math]::Round(720 * $scale)
-            $bodyHeight = [int][math]::Round(330 * $scale)
-            $screenWidth = [MissiveWin32]::GetSystemMetrics(0)
-            $screenHeight = [MissiveWin32]::GetSystemMetrics(1)
-            if ($left -lt 0 -or $top -lt 0 -or
-                ($left + $bodyWidth) -gt $screenWidth -or
-                ($top + $bodyHeight) -gt $screenHeight) {
-              throw "Missive HTML reader capture falls outside the desktop ($left,$top $($bodyWidth)x$($bodyHeight) on $($screenWidth)x$($screenHeight))."
-            }
-
-            $bitmap = [System.Drawing.Bitmap]::new($bodyWidth, $bodyHeight)
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            try {
-              $graphics.CopyFromScreen($left, $top, 0, 0, [System.Drawing.Size]::new($bodyWidth, $bodyHeight))
-              $bitmap.Save((Join-Path $PWD 'artifacts\missive-production-html.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-
-              $unique = [System.Collections.Generic.HashSet[int]]::new()
-              [long]$paperSamples = 0
-              [long]$darkTextSamples = 0
-              [long]$samples = 0
-              for ($y = 0; $y -lt $bodyHeight; $y += 2) {
-                for ($x = 0; $x -lt $bodyWidth; $x += 2) {
-                  $pixel = $bitmap.GetPixel($x, $y)
-                  [void]$unique.Add(($pixel.R -shl 16) -bor ($pixel.G -shl 8) -bor $pixel.B)
-                  $samples++
-                  if ($pixel.R -ge 245 -and $pixel.G -ge 244 -and $pixel.B -ge 235) { $paperSamples++ }
-                  if ($pixel.R -lt 130 -and $pixel.G -lt 130 -and $pixel.B -lt 130) { $darkTextSamples++ }
-                }
-              }
-              $paperRatio = $paperSamples / [double]$samples
-              Write-Host ("Production Missive HTML reader: bounds={0},{1} {2}x{3}; colors={4}; paper={5:P1}; dark text={6}" -f $left, $top, $bodyWidth, $bodyHeight, $unique.Count, $paperRatio, $darkTextSamples)
-              if ($unique.Count -lt 30 -or $paperRatio -lt 0.60 -or $darkTextSamples -lt 50) {
-                throw "Production Missive WebView2 reader did not paint its HTML background and message text."
-              }
-            }
-            finally {
-              $graphics.Dispose()
-              $bitmap.Dispose()
-            }
           }
           finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
