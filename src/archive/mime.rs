@@ -1,7 +1,6 @@
 use crate::archive::model::{NewAttachment, NewMessage, Participant, ParticipantRole};
 use crate::archive::{Archive, ArchiveError, Result};
 use crate::archive::html::sanitize_html;
-use crate::archive::html::sanitize_html;
 use mailparse::{addrparse_header, dateparse, parse_mail, DispositionType, MailAddr, MailHeaderMap};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -368,11 +367,6 @@ pub(crate) fn parse_message(
             .collect::<Vec<_>>()
             .join("\n\n")
     };
-    let body_html = html_text.first().map(|html| {
-        sanitize_html(html)
-            .map(|safe| safe.as_str().to_string())
-            .map_err(|error| ArchiveError::Invalid(format!("HTML email sanitization failed: {error}")))
-    }).transpose()?;
     let preview = make_preview(&body_text);
 
     let header_values = parsed.headers.iter()
