@@ -80,9 +80,22 @@ impl ApplicationHandler for SmokeApp {
         };
 
         let physical_size = window.inner_size();
-        let logical_size = physical_size.to_logical::<f64>(window.scale_factor());
+        // Match the production layout: a child WebView inset inside a larger
+        // native window, rather than filling the entire parent at (0, 0).
+        let left = 405_u32.min(physical_size.width.saturating_sub(320));
+        let top = 294_u32.min(physical_size.height.saturating_sub(240));
+        let child_width = physical_size.width.saturating_sub(left + 12).max(1);
+        let child_height = physical_size.height.saturating_sub(top + 12).max(1);
+        let scale_factor = window.scale_factor();
+        let logical_position =
+            PhysicalPosition::new(left, top).to_logical::<f64>(scale_factor);
+        let logical_size =
+            PhysicalSize::new(child_width, child_height).to_logical::<f64>(scale_factor);
+        append_log(&format!(
+            "MISSIVE_WEBVIEW2_CHILD_BOUNDS:{left},{top},{child_width},{child_height}"
+        ));
         let bounds = Rect {
-            position: LogicalPosition::new(0.0, 0.0).into(),
+            position: LogicalPosition::new(logical_position.x, logical_position.y).into(),
             size: LogicalSize::new(logical_size.width, logical_size.height).into(),
         };
 

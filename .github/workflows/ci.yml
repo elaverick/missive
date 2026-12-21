@@ -123,9 +123,15 @@ jobs:
             if ($width -lt 640 -or $height -lt 480) {
               throw "Windows runner monitor is too small for WebView2 capture ($($width)x$($height))."
             }
+            $boundsMatch = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_CHILD_BOUNDS:(\d+),(\d+),(\d+),(\d+)')
+            if (-not $boundsMatch.Success) { throw "Smoke host did not report child WebView bounds. $logText" }
+            $left = [int]$boundsMatch.Groups[1].Value
+            $top = [int]$boundsMatch.Groups[2].Value
+            $bodyWidth = [int]$boundsMatch.Groups[3].Value
+            $bodyHeight = [int]$boundsMatch.Groups[4].Value
 
             # Let the first WebView2 compositor frame reach the screen after
-            # NavigationCompleted, then sample the actual window rectangle.
+            # NavigationCompleted, then sample only the inset child HWND region.
             Start-Sleep -Seconds 2
             $bitmap = [System.Drawing.Bitmap]::new($width, $height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
@@ -137,8 +143,8 @@ jobs:
               [long]$darkSamples = 0
               [long]$sampleCount = 0
               [long]$brightnessTotal = 0
-              for ($y = 0; $y -lt $height; $y += 2) {
-                for ($x = 0; $x -lt $width; $x += 2) {
+              for ($y = $top; $y -lt ($top + $bodyHeight); $y += 2) {
+                for ($x = $left; $x -lt ($left + $bodyWidth); $x += 2) {
                   $pixel = $bitmap.GetPixel($x, $y)
                   [void]$unique.Add(($pixel.R -shl 16) -bor ($pixel.G -shl 8) -bor $pixel.B)
                   $brightnessTotal += [int]$pixel.R + [int]$pixel.G + [int]$pixel.B
@@ -147,7 +153,7 @@ jobs:
                 }
               }
               $averageBrightness = $brightnessTotal / (3.0 * $sampleCount)
-              Write-Host "WebView2 pixels: $($width)x$($height); $($unique.Count) unique colours; average brightness $([math]::Round($averageBrightness, 1)); dark text samples $darkSamples"
+              Write-Host ("WebView2 child pixels: {0},{1} {2}x{3}; {4} unique colours; average brightness {5}; dark text samples {6}" -f $left, $top, $bodyWidth, $bodyHeight, $unique.Count, [math]::Round($averageBrightness, 1), $darkSamples)
               if ($unique.Count -lt 30 -or $averageBrightness -lt 190 -or $darkSamples -lt 40) {
                 throw "WebView2 child surface did not paint the HTML smoke document."
               }
