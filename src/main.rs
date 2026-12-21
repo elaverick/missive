@@ -1234,7 +1234,7 @@ impl MissiveApp {
     }
 
     fn begin_microsoft_sign_in(&mut self) {
-        let client_id = std::env::var("MISSIVE_MICROSOFT_CLIENT_ID").unwrap_or_default();
+        let client_id = missive::microsoft::configured_client_id();
         match missive::microsoft::begin_sign_in(client_id) {
             Ok(receiver) => {
                 self.microsoft_sign_in = Some(receiver);
