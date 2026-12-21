@@ -1,6 +1,9 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use missive::render::{is_wry_html_data_url, navigation_policy, NavigationPolicy};
+use missive::render::{
+    build_email_document, is_wry_html_data_url, navigation_policy, EmailRenderStyle,
+    NavigationPolicy,
+};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -69,6 +72,7 @@ impl SmokeApp {
             .with_visible(true)
             .with_focused(false)
             .with_html(document)
+            .with_javascript_disabled()
             .with_autoplay(false)
             .with_general_autofill_enabled(false)
             .with_clipboard(true)
@@ -174,17 +178,22 @@ impl ApplicationHandler for SmokeApp {
             }
         };
 
-        // Deliberately bypass email sanitisation/CSP for this diagnostic.
-        // Keep the test focused on the native Wry/WebView2 child-window path.
-        let document = String::from(
-            r#"<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Missive WebView2 smoke</title>
-<style>html,body{margin:0;padding:24px;background:#fffef8;color:#292823;font:20px Segoe UI,Arial,sans-serif}h1{font-size:32px}p{margin:16px 0}</style>
-</head><body><h1>Missive WebView2 smoke test</h1>
-<p>This is a native Wry child WebView hosted in a plain Win32 window.</p>
-<p>The content should be visible immediately, without moving or resizing the window.</p>
-<p><strong>Page content rendered successfully.</strong></p></body></html>"#
-        );
+        // Exercise the exact sanitized document used by the production reader,
+        // not a hand-written permissive HTML page.
+        let document = match build_email_document(
+            r#"<h1>Missive WebView2 smoke test</h1>
+               <p>This is a native Wry child WebView hosted in a plain Win32 window.</p>
+               <p>The content should be visible immediately, without moving or resizing the window.</p>
+               <p><strong>Page content rendered successfully.</strong></p>"#,
+            EmailRenderStyle::default(),
+        ) {
+            Ok(document) => document,
+            Err(error) => {
+                append_log(&format!("MISSIVE_WEBVIEW2_DOCUMENT_ERROR:{error}"));
+                event_loop.exit();
+                return;
+            }
+        };
         append_log(&format!("MISSIVE_WEBVIEW2_HTML_BYTES:{}", document.len()));
         append_log(&format!(
             "MISSIVE_WEBVIEW2_HTML_HAS_TEXT:{}",
