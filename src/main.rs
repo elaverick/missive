@@ -2419,9 +2419,9 @@ impl MissiveApp {
                         .with_background_color(webview_background)
                         .with_focused(false)
                         .with_html(document.clone())
-                        .with_on_page_load_handler(|event, url| {
+                        .with_on_page_load_handler(|_event, url| {
                             #[cfg(debug_assertions)]
-                            eprintln!("Missive HTML view {event:?}: {url}");
+                            eprintln!("Missive HTML view page load: {url}");
                         })
                         .with_javascript_disabled()
                         .with_autoplay(false)
