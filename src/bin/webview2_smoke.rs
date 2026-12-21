@@ -1,4 +1,11 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use missive::render::{build_email_document, EmailRenderStyle};
+use std::{
+    fs::OpenOptions,
+    io::Write,
+    path::PathBuf,
+};
 use winit::{
     application::ApplicationHandler,
     dpi::{PhysicalPosition, PhysicalSize},
@@ -10,6 +17,15 @@ use wry::{
     dpi::{LogicalPosition, LogicalSize},
     Rect, WebView, WebViewBuilder,
 };
+
+fn append_log(message: &str) {
+    let path = std::env::var_os("MISSIVE_WEBVIEW2_LOG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("missive-webview2-smoke.log"));
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{message}");
+    }
+}
 
 #[derive(Default)]
 struct SmokeApp {
@@ -23,16 +39,24 @@ impl ApplicationHandler for SmokeApp {
             return;
         }
 
+        let monitor_size = event_loop
+            .primary_monitor()
+            .map(|monitor| monitor.size())
+            .unwrap_or(PhysicalSize::new(1200, 760));
+        let width = monitor_size.width.min(1200).max(640);
+        let height = monitor_size.height.min(760).max(480);
+        append_log(&format!("MISSIVE_WEBVIEW2_WINDOW_SIZE:{width}x{height}"));
+
         let attributes = Window::default_attributes()
             .with_title("Missive WebView2 smoke")
-            .with_inner_size(PhysicalSize::new(1200, 760))
+            .with_inner_size(PhysicalSize::new(width, height))
             .with_position(PhysicalPosition::new(0, 0))
             .with_decorations(false)
             .with_visible(true);
         let window = match event_loop.create_window(attributes) {
             Ok(window) => window,
             Err(error) => {
-                eprintln!("MISSIVE_WEBVIEW2_WINDOW_ERROR: {error}");
+                append_log(&format!("MISSIVE_WEBVIEW2_WINDOW_ERROR: {error}"));
                 event_loop.exit();
                 return;
             }
@@ -47,7 +71,7 @@ impl ApplicationHandler for SmokeApp {
         let document = match build_email_document(fragment, EmailRenderStyle::default()) {
             Ok(document) => document,
             Err(error) => {
-                eprintln!("MISSIVE_WEBVIEW2_DOCUMENT_ERROR: {error}");
+                append_log(&format!("MISSIVE_WEBVIEW2_DOCUMENT_ERROR: {error}"));
                 event_loop.exit();
                 return;
             }
@@ -74,12 +98,13 @@ impl ApplicationHandler for SmokeApp {
                     wry::PageLoadEvent::Started => "STARTED",
                     wry::PageLoadEvent::Finished => "FINISHED",
                 };
-                println!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}");
+                append_log(&format!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}"));
             });
 
         match builder.build_as_child(&window) {
             Ok(webview) => {
-                println!("MISSIVE_WEBVIEW2_CHILD_CREATED");
+                append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
+                window.focus_window();
                 self.webview = Some(webview);
                 self.window = Some(window);
                 if let Some(window) = self.window.as_ref() {
@@ -87,7 +112,7 @@ impl ApplicationHandler for SmokeApp {
                 }
             }
             Err(error) => {
-                eprintln!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}");
+                append_log(&format!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}"));
                 event_loop.exit();
             }
         }
@@ -112,7 +137,7 @@ impl ApplicationHandler for SmokeApp {
                         size: LogicalSize::new(logical_size.width, logical_size.height).into(),
                     };
                     if let Err(error) = webview.set_bounds(bounds) {
-                        eprintln!("MISSIVE_WEBVIEW2_RESIZE_ERROR: {error}");
+                        append_log(&format!("MISSIVE_WEBVIEW2_RESIZE_ERROR: {error}"));
                     }
                 }
             }
@@ -126,13 +151,13 @@ fn main() {
     let event_loop = match EventLoop::new() {
         Ok(event_loop) => event_loop,
         Err(error) => {
-            eprintln!("MISSIVE_WEBVIEW2_EVENT_LOOP_ERROR: {error}");
+            append_log(&format!("MISSIVE_WEBVIEW2_EVENT_LOOP_ERROR: {error}"));
             std::process::exit(1);
         }
     };
     let mut app = SmokeApp::default();
     if let Err(error) = event_loop.run_app(&mut app) {
-        eprintln!("MISSIVE_WEBVIEW2_RUN_ERROR: {error}");
+        append_log(&format!("MISSIVE_WEBVIEW2_RUN_ERROR: {error}"));
         std::process::exit(1);
     }
 }

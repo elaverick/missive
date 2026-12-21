@@ -107,35 +107,53 @@ jobs:
           New-Item -ItemType Directory -Force artifacts | Out-Null
 
           Add-Type -AssemblyName System.Drawing
-          $stdout = Join-Path $env:TEMP 'missive-webview2.stdout.log'
-          $stderr = Join-Path $env:TEMP 'missive-webview2.stderr.log'
           $smoke = Join-Path $PWD 'target\release\webview2_smoke.exe'
+          $logPath = Join-Path $env:TEMP 'missive-webview2-smoke.log'
           if (-not (Test-Path $smoke)) { throw "Wry smoke host not found: $smoke" }
+          Remove-Item $logPath -Force -ErrorAction SilentlyContinue
+          $env:MISSIVE_WEBVIEW2_LOG = $logPath
 
-          $app = Start-Process -FilePath $smoke -PassThru -WorkingDirectory $PWD -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          # The GUI-subsystem executable creates a visible Winit HWND directly;
+          # it does not open a Windows Terminal console.
+          $app = Start-Process -FilePath $smoke -PassThru -WorkingDirectory $PWD
 
           try {
-            # Winit creates a borderless 1200x760 native HWND at (0,0).
-            # No eframe/GL renderer is involved in this WebView2-only host.
-            Start-Sleep -Seconds 5
-            $app.Refresh()
-            if ($app.HasExited) {
-              $diagnostics = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + [Environment]::NewLine + (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
-              throw "Wry smoke host exited before capture. $diagnostics"
+            $logText = ''
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $deadline) {
+              $app.Refresh()
+              if (Test-Path $logPath) { $logText = Get-Content $logPath -Raw }
+              if ($logText -match 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED') { break }
+              if ($app.HasExited) { throw "Wry smoke host exited before navigation completed. $logText" }
+              Start-Sleep -Milliseconds 250
+            }
+            if ($logText -notmatch 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED') {
+              throw "WebView2 did not report NavigationCompleted. $logText"
             }
 
-            $bitmap = [System.Drawing.Bitmap]::new(1200, 760)
+            $sizeMatch = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_WINDOW_SIZE:(\d+)x(\d+)')
+            if (-not $sizeMatch.Success) { throw "Smoke host did not report its window size. $logText" }
+            $width = [int]$sizeMatch.Groups[1].Value
+            $height = [int]$sizeMatch.Groups[2].Value
+            if ($width -lt 640 -or $height -lt 480) {
+              throw "Windows runner monitor is too small for WebView2 capture ($($width)x$($height))."
+            }
+
+            # Let the first WebView2 compositor frame reach the screen after
+            # NavigationCompleted, then sample the actual window rectangle.
+            Start-Sleep -Seconds 2
+            $bitmap = [System.Drawing.Bitmap]::new($width, $height)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             try {
-              $graphics.CopyFromScreen(0, 0, 0, 0, [System.Drawing.Size]::new(1200, 760))
+              $graphics.CopyFromScreen(0, 0, 0, 0, [System.Drawing.Size]::new($width, $height))
               $bitmap.Save((Join-Path $PWD 'artifacts\missive-webview2.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 
               $unique = [System.Collections.Generic.HashSet[int]]::new()
               [long]$darkSamples = 0
               [long]$sampleCount = 0
               [long]$brightnessTotal = 0
-              for ($y = 0; $y -lt 760; $y += 2) {
-                for ($x = 0; $x -lt 1200; $x += 2) {
+              for ($y = 0; $y -lt $height; $y += 2) {
+                for ($x = 0; $x -lt $width; $x += 2) {
                   $pixel = $bitmap.GetPixel($x, $y)
                   [void]$unique.Add(($pixel.R -shl 16) -bor ($pixel.G -shl 8) -bor $pixel.B)
                   $brightnessTotal += [int]$pixel.R + [int]$pixel.G + [int]$pixel.B
@@ -144,7 +162,7 @@ jobs:
                 }
               }
               $averageBrightness = $brightnessTotal / (3.0 * $sampleCount)
-              Write-Host "WebView2 host pixels: $($unique.Count) unique colours; average brightness $([math]::Round($averageBrightness, 1)); dark samples $darkSamples"
+              Write-Host "WebView2 pixels: $($width)x$($height); $($unique.Count) unique colours; average brightness $([math]::Round($averageBrightness, 1)); dark text samples $darkSamples"
               if ($unique.Count -lt 30 -or $averageBrightness -lt 190 -or $darkSamples -lt 40) {
                 throw "WebView2 child surface did not paint the HTML smoke document."
               }
@@ -153,12 +171,7 @@ jobs:
               $graphics.Dispose()
               $bitmap.Dispose()
             }
-
-            $logText = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + [Environment]::NewLine + (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
             Write-Host $logText
-            if ($logText -notmatch 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED') {
-              throw "Wry did not report NavigationCompleted for the HTML document."
-            }
           }
           finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
