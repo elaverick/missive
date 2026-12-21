@@ -2311,6 +2311,7 @@ dependencies = [
  "sha2 0.10.9",
  "url",
  "webbrowser",
+ "windows-sys 0.59.0",
  "winit",
  "wry",
 ]

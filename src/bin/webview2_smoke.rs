@@ -13,6 +13,7 @@ use winit::{
     dpi::{PhysicalPosition, PhysicalSize},
     event::WindowEvent,
     event_loop::{ActiveEventLoop, EventLoop},
+    platform::windows::WindowAttributesExtWindows,
     window::{Window, WindowId},
 };
 use wry::{
@@ -54,6 +55,7 @@ impl ApplicationHandler for SmokeApp {
             .with_inner_size(PhysicalSize::new(width, height))
             .with_position(PhysicalPosition::new(0, 0))
             .with_decorations(false)
+            .with_clip_children(true)
             .with_visible(true);
         let window = match event_loop.create_window(attributes) {
             Ok(window) => window,

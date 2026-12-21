@@ -3,8 +3,9 @@ use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use missive::render::{
     build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy, ReaderFont,
 };
-#[cfg(target_os = "linux")]
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use raw_window_handle::HasWindowHandle;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use raw_window_handle::RawWindowHandle;
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, Rect as WryRect, WebView, WebViewBuilder};
 use eframe::egui::{
@@ -2666,7 +2667,57 @@ fn initialize_webview_platform(frame: &eframe::Frame) -> Result<(), String> {
         .clone()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn initialize_webview_platform(frame: &eframe::Frame) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
+    };
+
+    let handle = frame
+        .window_handle()
+        .map_err(|error| format!("Cannot access the native Windows window: {error}"))?;
+    let hwnd = match handle.as_raw() {
+        RawWindowHandle::Win32(handle) => handle.hwnd.get() as windows_sys::Win32::Foundation::HWND,
+        _ => return Err("Missive did not expose a Win32 HWND for its WebView2 parent.".to_string()),
+    };
+
+    // The eframe/Glow window is a native renderer parent. Without
+    // WS_CLIPCHILDREN, its paint region can include the WebView2 child HWND,
+    // allowing the OpenGL parent to overwrite the child surface with black.
+    unsafe {
+        let current_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if current_style & WS_CLIPCHILDREN as isize == 0 {
+            SetWindowLongPtrW(
+                hwnd,
+                GWL_STYLE,
+                current_style | WS_CLIPCHILDREN as isize,
+            );
+
+            let updated_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            if updated_style & WS_CLIPCHILDREN as isize == 0 {
+                return Err("Windows did not apply WS_CLIPCHILDREN to the Missive parent window.".to_string());
+            }
+
+            if SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            ) == 0
+            {
+                return Err("Windows could not refresh the Missive parent window styles.".to_string());
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn initialize_webview_platform(_frame: &eframe::Frame) -> Result<(), String> {
     Ok(())
 }
