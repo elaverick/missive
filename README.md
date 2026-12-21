@@ -33,7 +33,11 @@ For local development, create an app registration in the Microsoft Entra admin c
 3. Enable **Allow public client flows**. Do not create a client secret; this is a native public client.
 4. Add the delegated Microsoft Graph permissions `User.Read` and `Mail.Read`.
 
-Set the registration's Application (client) ID in the environment before starting Missive:
+### Build configuration
+
+The published application receives its Application (client) ID from the repository-level GitHub Actions **Variable** named `MISSIVE_MICROSOFT_CLIENT_ID`. Configure it under **Repository Settings → Secrets and variables → Actions → Variables**. This is public OAuth configuration, not a secret: it is embedded in the release executable and must not be stored as a client secret.
+
+For local development, set the same environment variable before building/running Missive:
 
 PowerShell:
 
@@ -47,6 +51,8 @@ macOS / Linux:
 ```sh
 MISSIVE_MICROSOFT_CLIENT_ID="<application-client-id>" cargo run
 ```
+
+The build embeds the value using Rust's `option_env!`. A runtime environment-variable override is also supported, so an existing local setup can continue to supply the ID when launching the application.
 
 In Missive, open **Settings → Accounts → + link another account**, choose **Microsoft Graph**, and select **continue with Microsoft**. Authentication takes place in the default browser; the browser controls its own address bar and menus, so Missive cannot reliably make that external browser window chromeless.
 
