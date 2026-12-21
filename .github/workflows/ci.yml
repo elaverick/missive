@@ -243,19 +243,30 @@ jobs:
           $appPath = Join-Path $PWD 'target\release\missive.exe'
           if (-not (Test-Path $appPath)) { throw "Missive release application not found: $appPath" }
           $env:MISSIVE_HTML_PREVIEW = '1'
-          $app = Start-Process -FilePath $appPath -PassThru -WorkingDirectory $PWD
+          $stdoutPath = Join-Path $PWD 'artifacts\missive-production.stdout.log'
+          $stderrPath = Join-Path $PWD 'artifacts\missive-production.stderr.log'
+          Remove-Item $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
+          $app = Start-Process -FilePath $appPath -PassThru -WorkingDirectory $PWD -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
 
           try {
             $deadline = (Get-Date).AddSeconds(20)
             while ((Get-Date) -lt $deadline) {
               $app.Refresh()
-              if ($app.HasExited) { throw "Missive exited before its window appeared." }
+              if ($app.HasExited) {
+                $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { '' }
+                $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { '' }
+                throw "Missive exited before its window appeared (exit code $($app.ExitCode)). STDOUT: $stdout STDERR: $stderr"
+              }
               if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
               Start-Sleep -Milliseconds 250
             }
             $app.Refresh()
             $hwnd = $app.MainWindowHandle
-            if ($hwnd -eq [IntPtr]::Zero) { throw "Missive main window did not appear." }
+            if ($hwnd -eq [IntPtr]::Zero) {
+              $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { '' }
+              $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { '' }
+              throw "Missive main window did not appear. STDOUT: $stdout STDERR: $stderr"
+            }
 
             # The first inbox item is seeded with a real HTML preview. Allow
             # Missive's production 750 ms WebView2 startup delay plus paint.
@@ -328,7 +339,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: missive-webview2-screenshot
-          path: artifacts/*.png
+          path: artifacts/*
           if-no-files-found: warn
           retention-days: 14
 
