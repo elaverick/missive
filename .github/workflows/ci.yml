@@ -92,8 +92,16 @@ jobs:
             public int Bottom;
           }
           public static class MissiveUser32 {
-            [DllImport("user32.dll")]
-            public static extern bool GetWindowRect(IntPtr hWnd, out MissiveWindowRect rect);
+            [DllImport("user32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool GetWindowRectNative(IntPtr hWnd, out MissiveWindowRect rect);
+            public static MissiveWindowRect GetWindowRect(IntPtr hWnd) {
+              MissiveWindowRect rect;
+              if (!GetWindowRectNative(hWnd, out rect)) {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              }
+              return rect;
+            }
             [DllImport("user32.dll")]
             public static extern bool MoveWindow(IntPtr hWnd, int x, int y, int width, int height, bool repaint);
             [DllImport("user32.dll")]
@@ -130,10 +138,7 @@ jobs:
             [void][MissiveUser32]::SetForegroundWindow($handle)
             Start-Sleep -Seconds 4
 
-            $nativeRect = New-Object MissiveWindowRect
-            if (-not [MissiveUser32]::GetWindowRect($handle, [ref]$nativeRect)) {
-              throw "Could not read the Missive window bounds."
-            }
+            $nativeRect = [MissiveUser32]::GetWindowRect($handle)
             $width = $nativeRect.Right - $nativeRect.Left
             $height = $nativeRect.Bottom - $nativeRect.Top
             if ($width -lt 1200 -or $height -lt 760) {
