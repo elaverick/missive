@@ -1,8 +1,9 @@
 use missive::archive::{Archive, MessageRecord, SearchQuery};
 use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use missive::render::{
-    build_email_document, consume_wry_html_navigation_allowance, navigation_policy,
-    EmailRenderStyle, NavigationPolicy, ReaderFont,
+    blocked_remote_image_count, build_email_document_with_remote_images,
+    consume_wry_html_navigation_allowance, navigation_policy, EmailRenderStyle,
+    NavigationPolicy, ReaderFont,
 };
 use raw_window_handle::HasWindowHandle;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -13,6 +14,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
 };
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 #[cfg(target_os = "linux")]
@@ -47,6 +49,7 @@ struct Email {
     time: String,
     body: Vec<String>,
     body_html: Option<String>,
+    remote_images_blocked: usize,
     unread: bool,
     message_id: String,
 }
@@ -57,6 +60,12 @@ fn compact_list_text(value: &str) -> String {
 
 impl From<MessageRecord> for Email {
     fn from(message: MessageRecord) -> Self {
+        let body_html = message.body_html;
+        let remote_images_blocked = body_html
+            .as_deref()
+            .and_then(|html| blocked_remote_image_count(html).ok())
+            .unwrap_or(0);
+
         Self {
             sender: compact_list_text(&message.sender_name).to_lowercase(),
             subject: compact_list_text(&message.subject),
@@ -65,7 +74,8 @@ impl From<MessageRecord> for Email {
             address: message.sender_address,
             time: message.display_time,
             body: message.body_text.split("\n\n").map(str::to_string).collect(),
-            body_html: message.body_html,
+            body_html,
+            remote_images_blocked,
             unread: message.unread,
             message_id: message.message_id,
         }
@@ -141,6 +151,7 @@ struct MissiveApp {
     dark_mode: bool,
     flow_auto_archive: bool,
     privacy_notice: Option<String>,
+    remote_images_allowed: HashSet<String>,
 
     html_webview: Option<WebView>,
     html_webview_document: Option<String>,
@@ -176,9 +187,15 @@ impl Default for MissiveApp {
                 email.body_html = Some(
                     r#"<p>This message is rendered by Missive's native <strong>Wry</strong> WebView.</p>
                        <p>The preview verifies real HTML layout, typography and scrolling.</p>
+                       <img src="https://images.example.test/preview.jpg" alt="Remote image preview">
                        <p><a href="https://example.com/">External links open outside Missive.</a></p>"#
                         .to_string(),
                 );
+                email.remote_images_blocked = email
+                    .body_html
+                    .as_deref()
+                    .and_then(|html| blocked_remote_image_count(html).ok())
+                    .unwrap_or(0);
             }
         }
         Self {
@@ -248,6 +265,7 @@ impl Default for MissiveApp {
             dark_mode: std::env::var_os("MISSIVE_DARK_PREVIEW").is_some(),
             flow_auto_archive: false,
             privacy_notice: None,
+            remote_images_allowed: HashSet::new(),
 
             html_webview: None,
             html_webview_document: None,
@@ -1877,12 +1895,137 @@ impl MissiveApp {
         }
     }
 
+    fn draw_remote_image_disclosure(
+        ui: &mut egui::Ui,
+        count: usize,
+        images_allowed: bool,
+        dark_mode: bool,
+    ) -> bool {
+        if count == 0 {
+            return false;
+        }
+
+        let background = if dark_mode {
+            Color32::from_rgb(48, 47, 42)
+        } else {
+            // A restrained, desaturated taupe against the warmer reading paper.
+            Color32::from_rgb(246, 243, 236)
+        };
+        let ink = if dark_mode {
+            Color32::from_rgb(177, 172, 160)
+        } else {
+            Color32::from_rgb(112, 105, 91)
+        };
+        let action_ink = if dark_mode {
+            Color32::from_rgb(194, 167, 125)
+        } else {
+            Color32::from_rgb(128, 106, 76)
+        };
+        let count_label = if count == 1 { "image" } else { "images" };
+        let message = if images_allowed {
+            "Remote images enabled for this message".to_string()
+        } else {
+            format!("{count} remote {count_label} withheld")
+        };
+
+        let disclosure = Frame::new()
+            .fill(background)
+            .inner_margin(Margin::symmetric(34, 9))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (icon_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
+                    let center = icon_rect.center();
+                    let painter = ui.painter();
+                    let eye = vec![
+                        Pos2::new(center.x - 6.0, center.y),
+                        Pos2::new(center.x - 3.0, center.y - 4.0),
+                        Pos2::new(center.x, center.y - 5.0),
+                        Pos2::new(center.x + 3.0, center.y - 4.0),
+                        Pos2::new(center.x + 6.0, center.y),
+                        Pos2::new(center.x + 3.0, center.y + 4.0),
+                        Pos2::new(center.x, center.y + 5.0),
+                        Pos2::new(center.x - 3.0, center.y + 4.0),
+                        Pos2::new(center.x - 6.0, center.y),
+                    ];
+                    painter.add(egui::Shape::line(eye, Stroke::new(1.0, ink)));
+                    painter.circle_filled(center, 1.4, ink);
+                    if !images_allowed {
+                        painter.line_segment(
+                            [
+                                Pos2::new(center.x - 6.0, center.y + 6.0),
+                                Pos2::new(center.x + 6.0, center.y - 6.0),
+                            ],
+                            Stroke::new(1.0, ink),
+                        );
+                    }
+                    ui.add_space(9.0);
+                    Self::text(ui, &message, Self::sans(11.0), ink);
+
+                    let mut clicked = false;
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let label = if images_allowed { "Hide images" } else { "Show images" };
+                        let response = ui.add(
+                            egui::Label::new(
+                                RichText::new(label)
+                                    .font(Self::sans(11.0))
+                                    .color(action_ink),
+                            )
+                            .sense(Sense::click()),
+                        );
+                        if response.clicked() {
+                            clicked = true;
+                        }
+                        response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    });
+                    clicked
+                })
+                .inner
+            });
+
+        let rect = disclosure.response.rect;
+        // Two quiet strokes create a shallow inset shadow/highlight rather than
+        // a hard border or alert-style banner treatment.
+        ui.painter().line_segment(
+            [rect.left_top(), Pos2::new(rect.right(), rect.top())],
+            Stroke::new(
+                1.0,
+                if dark_mode {
+                    Color32::from_rgba_unmultiplied(0, 0, 0, 55)
+                } else {
+                    Color32::from_rgba_unmultiplied(82, 70, 52, 32)
+                },
+            ),
+        );
+        ui.painter().line_segment(
+            [
+                Pos2::new(rect.left(), rect.top() + 1.0),
+                Pos2::new(rect.right(), rect.top() + 1.0),
+            ],
+            Stroke::new(
+                1.0,
+                if dark_mode {
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 12)
+                } else {
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 80)
+                },
+            ),
+        );
+
+        disclosure.inner
+    }
+
     fn draw_reading_pane(&mut self, ui: &mut egui::Ui, webview_bounds: &mut Option<Rect>) {
         if self.emails.is_empty() {
             self.draw_empty_reading_pane(ui);
             return;
         }
         let email = &self.emails[self.selected.min(self.emails.len() - 1)];
+        let email_id = email.message_id.clone();
+        let remote_images_blocked = email.remote_images_blocked;
+        let remote_images_allowed = self.remote_images_allowed.contains(&email_id);
+        let mut image_permission_change = None;
         let reading_body_size = match self.reading_size.as_str() {
             "Small" => 12.0,
             "Large" => 15.0,
@@ -1992,6 +2135,18 @@ impl MissiveApp {
                             );
                         });
                         ui.add_space(22.0);
+                        if remote_images_blocked > 0
+                            && self.html_webview_error.is_none()
+                        {
+                            if Self::draw_remote_image_disclosure(
+                                ui,
+                                remote_images_blocked,
+                                remote_images_allowed,
+                                self.dark_mode,
+                            ) {
+                                image_permission_change = Some(!remote_images_allowed);
+                            }
+                        }
 
                         let content_size = ui.available_size();
                         if email.body_html.is_some() && self.html_webview_error.is_none() {
@@ -2096,6 +2251,13 @@ impl MissiveApp {
                 );
             });
         });
+        if let Some(allowed) = image_permission_change {
+            if allowed {
+                self.remote_images_allowed.insert(email_id);
+            } else {
+                self.remote_images_allowed.remove(&email_id);
+            }
+        }
     }
 
     fn draw_compose_pane(&mut self, ui: &mut egui::Ui) {
@@ -2373,13 +2535,15 @@ impl MissiveApp {
             "Extra large" => 17,
             _ => 13,
         };
-        let document = match build_email_document(
+        let allow_remote_images = self.remote_images_allowed.contains(&email.message_id);
+        let document = match build_email_document_with_remote_images(
             fragment,
             EmailRenderStyle {
                 dark_mode: self.dark_mode,
                 font,
                 font_size_px,
             },
+            allow_remote_images,
         ) {
             Ok(document) => document,
             Err(error) => {

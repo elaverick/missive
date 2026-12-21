@@ -1,6 +1,6 @@
 use crate::archive::model::{NewAttachment, NewMessage, Participant, ParticipantRole};
 use crate::archive::{Archive, ArchiveError, Result};
-use crate::archive::html::sanitize_html;
+use crate::archive::html::sanitize_html_preserving_remote_images;
 use mailparse::{addrparse_header, dateparse, parse_mail, DispositionType, MailAddr, MailHeaderMap};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -344,21 +344,9 @@ pub(crate) fn parse_message(
     let sanitized_html = html_text
         .iter()
         .filter_map(|html| {
-            sanitize_html(html).ok().map(|safe| {
-                let blocked_remote_images = safe.blocked_remote();
-                let mut sanitized = safe.as_str().to_string();
-                if blocked_remote_images > 0 {
-                    let image_label = if blocked_remote_images == 1 {
-                        "image"
-                    } else {
-                        "images"
-                    };
-                    sanitized.push_str(&format!(
-                        "<p><strong>Remote images blocked</strong> — Missive blocked {blocked_remote_images} remote {image_label} to protect your privacy. Some parts of this message may not be visible.</p>"
-                    ));
-                }
-                sanitized
-            })
+            sanitize_html_preserving_remote_images(html)
+                .ok()
+                .map(|safe| safe.as_str().to_string())
         })
         .filter(|html| !html.is_empty())
         .collect::<Vec<_>>();
@@ -493,9 +481,10 @@ mod tests {
         assert!(!html.contains("onclick"));
         assert!(!html.contains("<script"));
         assert!(!html.contains("javascript:"));
-        assert!(!html.contains("tracker.example"));
-        assert!(html.contains("Remote images blocked"));
-        assert!(html.contains("blocked 1 remote image"));
+        // The archived fragment is safe to render, but retains the remote
+        // image URL so the reader can make an explicit, per-message choice.
+        assert!(html.contains("https://tracker.example/pixel.gif"));
+        assert!(!html.contains("Remote images blocked"));
         assert!(message.body_text.contains("Welcome"));
     }
 

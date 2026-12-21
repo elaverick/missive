@@ -1,4 +1,4 @@
-use crate::archive::html::sanitize_html;
+use crate::archive::html::{sanitize_html, sanitize_html_preserving_remote_images};
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -106,9 +106,32 @@ pub fn navigation_policy(url: &str) -> NavigationPolicy {
 ///
 /// Remote resources, scripts, forms and frames are blocked by the generated
 /// Content Security Policy. JavaScript is disabled in the native WebView too.
+pub fn blocked_remote_image_count(untrusted_fragment: &str) -> Result<usize, RenderError> {
+    if untrusted_fragment.len() > MAX_RENDERED_MESSAGE_BYTES {
+        return Err(RenderError::MessageTooLarge {
+            actual: untrusted_fragment.len(),
+            limit: MAX_RENDERED_MESSAGE_BYTES,
+        });
+    }
+    Ok(sanitize_html(untrusted_fragment)?.blocked_remote())
+}
+
+/// Builds the email document with remote images blocked by default. The
+/// explicit opt-in variant relaxes only the image source policy.
 pub fn build_email_document(
     untrusted_fragment: &str,
     style: EmailRenderStyle,
+) -> Result<String, RenderError> {
+    build_email_document_with_remote_images(untrusted_fragment, style, false)
+}
+
+/// Builds the document after sanitizing it with the requested remote-image
+/// policy. Scripts, sender CSS, frames, forms and all non-image network access
+/// remain blocked in both modes.
+pub fn build_email_document_with_remote_images(
+    untrusted_fragment: &str,
+    style: EmailRenderStyle,
+    allow_remote_images: bool,
 ) -> Result<String, RenderError> {
     if untrusted_fragment.len() > MAX_RENDERED_MESSAGE_BYTES {
         return Err(RenderError::MessageTooLarge {
@@ -117,15 +140,15 @@ pub fn build_email_document(
         });
     }
 
-    let sanitized = sanitize_html(untrusted_fragment)?;
-    let blocked_remote_images = sanitized.blocked_remote();
-    let blocked_images_notice = if blocked_remote_images > 0 {
-        let image_label = if blocked_remote_images == 1 { "image" } else { "images" };
-        format!(
-            r#"<aside class="missive-blocked-remote" role="note"><strong>Remote images blocked</strong><p>Missive blocked {blocked_remote_images} remote {image_label} to protect your privacy. Some parts of this message may not be visible.</p></aside>"#
-        )
+    let sanitized = if allow_remote_images {
+        sanitize_html_preserving_remote_images(untrusted_fragment)?
     } else {
-        String::new()
+        sanitize_html(untrusted_fragment)?
+    };
+    let image_sources = if allow_remote_images {
+        "data: cid: http: https:"
+    } else {
+        "data: cid:"
     };
     let (background, foreground, muted, link) = if style.dark_mode {
         ("#222321", "#e5e2d8", "#a6a399", "#c2a77d")
@@ -145,7 +168,7 @@ pub fn build_email_document(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {image_sources}; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Message</title>
   <style>
     :root {{
@@ -174,17 +197,6 @@ pub fn build_email_document(
       padding: 22px 34px 30px;
       max-width: 100%;
     }}
-    .missive-blocked-remote {{
-      margin: 0 0 1.35em;
-      padding: 11px 14px;
-      border: 1px solid {muted};
-      border-radius: 5px;
-      background: {background};
-      color: {muted};
-      font-size: .92em;
-      line-height: 1.5;
-    }}
-    .missive-blocked-remote p {{ margin: .25em 0 0; }}
     p {{ margin: 0 0 1.15em; }}
     p:last-child {{ margin-bottom: 0; }}
     a {{ color: {link}; text-decoration: underline; text-underline-offset: 2px; }}
@@ -202,7 +214,7 @@ pub fn build_email_document(
   </style>
 </head>
 <body>
-  <main class="message-body">{blocked_images_notice}{message_html}</main>
+  <main class="message-body">{message_html}</main>
 </body>
 </html>"#,
         color_scheme = if style.dark_mode { "dark" } else { "light" },
@@ -212,6 +224,7 @@ pub fn build_email_document(
         font_size = font_size,
         link = link,
         muted = muted,
+        image_sources = image_sources,
         message_html = sanitized.as_str(),
     );
 
@@ -310,25 +323,38 @@ mod tests {
     }
 
     #[test]
-    fn tells_the_reader_when_remote_images_were_blocked() {
-        let document = build_email_document(
-            r#"<img src="https://images.example.test/campaign.jpg">"#,
-            EmailRenderStyle::default(),
-        )
-        .unwrap();
+    fn blocked_image_disclosure_is_counted_outside_the_sender_document() {
+        let fragment = r#"<p>The sender's message stays untouched.</p>
+            <img src="https://images.example.test/campaign.jpg">"#;
+        assert_eq!(blocked_remote_image_count(fragment).unwrap(), 1);
+
+        let document = build_email_document(fragment, EmailRenderStyle::default()).unwrap();
         let parsed = parse(&document);
-
-        assert!(parsed.text.contains("Remote images blocked"));
-        assert!(parsed.text.contains("blocked 1 remote image"));
-        assert!(parsed.text.contains("protect your privacy"));
+        assert!(parsed.text.contains("The sender's message stays untouched."));
+        assert!(!parsed.text.contains("Remote images blocked"));
         assert!(!document.contains("images.example.test"));
+    }
 
-        let ordinary = build_email_document(
-            "<p>A message with local text.</p>",
-            EmailRenderStyle::default(),
-        )
-        .unwrap();
-        assert!(!ordinary.contains("Remote images blocked"));
+    #[test]
+    fn remote_images_require_explicit_opt_in_and_only_relax_img_src() {
+        let fragment = r#"<p>Message text.</p>
+            <img src="https://images.example.test/campaign.jpg">
+            <script>alert(1)</script>
+            <iframe src="https://images.example.test/frame"></iframe>"#;
+
+        let blocked = build_email_document(fragment, EmailRenderStyle::default()).unwrap();
+        assert!(!blocked.contains("images.example.test"));
+        assert!(blocked.contains("img-src data: cid:;"));
+
+        let allowed =
+            build_email_document_with_remote_images(fragment, EmailRenderStyle::default(), true)
+                .unwrap();
+        assert!(allowed.contains("https://images.example.test/campaign.jpg"));
+        assert!(allowed.contains("img-src data: cid: http: https:;"));
+        assert!(!allowed.contains("<script"));
+        assert!(!allowed.contains("<iframe"));
+        assert!(allowed.contains("connect-src 'none'"));
+        assert!(allowed.contains("frame-src 'none'"));
     }
 
     #[test]

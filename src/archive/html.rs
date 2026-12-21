@@ -1,14 +1,30 @@
-use email_sanitize::{Sanitized, Sanitizer};
+use email_sanitize::{RemoteImages, Sanitized, Sanitizer};
 use std::sync::OnceLock;
 
 static EMAIL_HTML_SANITIZER: OnceLock<Sanitizer> = OnceLock::new();
+static EMAIL_HTML_ARCHIVE_SANITIZER: OnceLock<Sanitizer> = OnceLock::new();
 
-/// Sanitizes untrusted message HTML using conservative email-client defaults.
-/// Remote images and sender CSS are blocked by default. The returned fragment
-/// must still be rendered inside a contained or sealed view.
+/// Sanitizes untrusted HTML with the default privacy policy: remote image
+/// requests are removed and counted, and sender CSS is removed.
 pub fn sanitize_html(source: &str) -> email_sanitize::Result<Sanitized> {
     EMAIL_HTML_SANITIZER
         .get_or_init(Sanitizer::default)
+        .sanitize(source)
+}
+
+/// Sanitizes HTML for archival while retaining approved HTTP(S) image URLs.
+/// This performs no I/O. The renderer's Content Security Policy still blocks
+/// those URLs until the reader explicitly chooses to show remote images.
+pub fn sanitize_html_preserving_remote_images(
+    source: &str,
+) -> email_sanitize::Result<Sanitized> {
+    EMAIL_HTML_ARCHIVE_SANITIZER
+        .get_or_init(|| {
+            Sanitizer::builder()
+                .remote_images(RemoteImages::Allowed)
+                .build()
+                .expect("the remote-image archive sanitizer configuration is valid")
+        })
         .sanitize(source)
 }
 
@@ -35,6 +51,28 @@ mod tests {
         assert_eq!(safe.blocked_remote(), 1);
         assert!(safe.as_str().contains("cid:logo@example.test"));
         assert!(!safe.as_str().contains("tracker.example"));
+    }
+
+    #[test]
+    fn archival_sanitizer_preserves_only_safe_remote_image_references() {
+        let safe = sanitize_html_preserving_remote_images(
+            r#"<p onclick="steal()">Readable</p>
+               <script>alert(1)</script>
+               <img src="https://images.example.test/photo.jpg">
+               <img src="javascript:alert(1)">
+               <a href="javascript:alert(1)">unsafe link</a>"#,
+        )
+        .unwrap();
+
+        assert!(safe.as_str().contains("Readable"));
+        assert!(safe.as_str().contains("https://images.example.test/photo.jpg"));
+        assert!(!safe.as_str().contains("onclick"));
+        assert!(!safe.as_str().contains("<script"));
+        assert!(!safe.as_str().contains("javascript:"));
+        assert_eq!(
+            safe.remote_fetches(),
+            ["https://images.example.test/photo.jpg"]
+        );
     }
 
     #[test]

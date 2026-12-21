@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use crate::archive::{ArchiveError, Result};
 
-pub(crate) const SCHEMA_VERSION: i64 = 4;
+pub(crate) const SCHEMA_VERSION: i64 = 5;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE messages (
