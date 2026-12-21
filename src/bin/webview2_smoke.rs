@@ -66,20 +66,23 @@ impl ApplicationHandler for SmokeApp {
             }
         };
 
-        let fragment = r#"
-            <h1>Missive WebView2 smoke test</h1>
-            <p>This is a native Wry child WebView hosted in a plain Win32 window.</p>
-            <p>The content should be visible immediately, without moving or resizing the window.</p>
-            <p><strong>Page content rendered successfully.</strong></p>
-        "#;
-        let document = match build_email_document(fragment, EmailRenderStyle::default()) {
-            Ok(document) => document,
-            Err(error) => {
-                append_log(&format!("MISSIVE_WEBVIEW2_DOCUMENT_ERROR: {error}"));
-                event_loop.exit();
-                return;
-            }
-        };
+        // Deliberately bypass email sanitisation/CSP for this diagnostic.
+        // It isolates Wry's NavigateToString/child-window path from the
+        // document generator. Production still uses build_email_document.
+        let document = String::from(
+            r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Missive WebView2 smoke</title>
+<style>html,body{margin:0;padding:24px;background:#fffef8;color:#292823;font:20px Segoe UI,Arial,sans-serif}h1{font-size:32px}p{margin:16px 0}</style>
+</head><body><h1>Missive WebView2 smoke test</h1>
+<p>This is a native Wry child WebView hosted in a plain Win32 window.</p>
+<p>The content should be visible immediately, without moving or resizing the window.</p>
+<p><strong>Page content rendered successfully.</strong></p></body></html>"#
+        );
+        append_log(&format!("MISSIVE_WEBVIEW2_HTML_BYTES:{}", document.len()));
+        append_log(&format!(
+            "MISSIVE_WEBVIEW2_HTML_HAS_TEXT:{}",
+            document.contains("Page content rendered successfully.")
+        ));
 
         let physical_size = window.inner_size();
         // Match the production layout: a child WebView inset inside a larger
@@ -117,13 +120,17 @@ impl ApplicationHandler for SmokeApp {
             .with_clipboard(true)
             .with_incognito(true)
             .with_download_started_handler(|_, _| false)
-            .with_navigation_handler(|url| match navigation_policy(&url) {
-                NavigationPolicy::AllowInView => true,
-                NavigationPolicy::OpenExternally => {
-                    let _ = webbrowser::open(&url);
-                    false
+            .with_navigation_handler(|url| {
+                let policy = navigation_policy(&url);
+                append_log(&format!("MISSIVE_WEBVIEW2_NAVIGATION:{url}:{policy:?}"));
+                match policy {
+                    NavigationPolicy::AllowInView => true,
+                    NavigationPolicy::OpenExternally => {
+                        let _ = webbrowser::open(&url);
+                        false
+                    }
+                    NavigationPolicy::Block => false,
                 }
-                NavigationPolicy::Block => false,
             })
             .with_new_window_req_handler(|url, _| {
                 if navigation_policy(&url) == NavigationPolicy::OpenExternally {
