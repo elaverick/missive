@@ -1,6 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use missive::render::{build_email_document, EmailRenderStyle};
+use missive::render::{
+    build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy,
+};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -15,7 +17,7 @@ use winit::{
 };
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
-    Rect, WebView, WebViewBuilder,
+    NewWindowResponse, Rect, WebView, WebViewBuilder,
 };
 
 fn append_log(message: &str) {
@@ -93,6 +95,23 @@ impl ApplicationHandler for SmokeApp {
             .with_javascript_disabled()
             .with_autoplay(false)
             .with_general_autofill_enabled(false)
+            .with_clipboard(true)
+            .with_incognito(true)
+            .with_download_started_handler(|_, _| false)
+            .with_navigation_handler(|url| match navigation_policy(&url) {
+                NavigationPolicy::AllowInView => true,
+                NavigationPolicy::OpenExternally => {
+                    let _ = webbrowser::open(&url);
+                    false
+                }
+                NavigationPolicy::Block => false,
+            })
+            .with_new_window_req_handler(|url, _| {
+                if navigation_policy(&url) == NavigationPolicy::OpenExternally {
+                    let _ = webbrowser::open(&url);
+                }
+                NewWindowResponse::Deny
+            })
             .with_on_page_load_handler(|event, url| {
                 let event = match event {
                     wry::PageLoadEvent::Started => "STARTED",
