@@ -10,9 +10,127 @@ use winit::{
     application::ApplicationHandler,
     dpi::{PhysicalPosition, PhysicalSize},
     event::WindowEvent,
-    event_loop::{ActiveEventLoop, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     platform::windows::WindowAttributesExtWindows,
     window::{Window, WindowId},
+};
+use std::time::{Duration, Instant};
+use wry::{
+    dpi::{LogicalPosition, LogicalSize},
+    NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+};
+
+fn append_log(message: &str) {
+    let path = std::env::var_os("MISSIVE_WEBVIEW2_LOG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("missive-webview2-smoke.log"));
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{message}");
+    }
+}
+
+#[derive(Default)]
+struct SmokeApp {
+    window: Option<Window>,
+    webview: Option<WebView>,
+    document: Option<String>,
+    bounds: Option<Rect>,
+    create_webview_after: Option<Instant>,
+}
+
+impl SmokeApp {
+    fn create_webview(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(window) = self.window.as_ref() else {
+            append_log("MISSIVE_WEBVIEW2_CREATE_ERROR: parent window is missing");
+            event_loop.exit();
+            return;
+        };
+        let Some(document) = self.document.take() else {
+            append_log("MISSIVE_WEBVIEW2_CREATE_ERROR: HTML document is missing");
+            event_loop.exit();
+            return;
+        };
+        let Some(bounds) = self.bounds.take() else {
+            append_log("MISSIVE_WEBVIEW2_CREATE_ERROR: child bounds are missing");
+            event_loop.exit();
+            return;
+        };
+
+        append_log("MISSIVE_WEBVIEW2_BEGIN_CREATE_AFTER_PARENT_VISIBLE_DELAY");
+        let builder = WebViewBuilder::new()
+            .with_bounds(bounds)
+            // A contrasting default surface lets CI distinguish the loaded
+            // HTML background from an initialized-but-empty WebView2 child.
+            .with_background_color((255, 0, 255, 255))
+            .with_visible(true)
+            .with_focused(false)
+            .with_html(document)
+            .with_autoplay(false)
+            .with_general_autofill_enabled(false)
+            .with_clipboard(true)
+            .with_incognito(true)
+            .with_download_started_handler(|_, _| false)
+            .with_navigation_handler(|url| {
+                let policy = navigation_policy(&url);
+                append_log(&format!("MISSIVE_WEBVIEW2_NAVIGATION:{url}:{policy:?}"));
+                match policy {
+                    NavigationPolicy::AllowInView => true,
+                    NavigationPolicy::OpenExternally => {
+                        let _ = webbrowser::open(&url);
+                        false
+                    }
+                    NavigationPolicy::Block => false,
+                }
+            })
+            .with_new_window_req_handler(|url, _| {
+                if navigation_policy(&url) == NavigationPolicy::OpenExternally {
+                    let _ = webbrowser::open(&url);
+                }
+                NewWindowResponse::Deny
+            })
+            .with_additional_browser_args(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
+            )
+            .with_on_page_load_handler(|event, url| {
+                let event = match event {
+                    wry::PageLoadEvent::Started => "STARTED",
+                    wry::PageLoadEvent::Finished => "FINISHED",
+                };
+                append_log(&format!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}"));
+            });
+
+        match builder.build_as_child(window) {
+            Ok(webview) => {
+                append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
+                append_log(&format!("MISSIVE_WEBVIEW2_URL_AFTER_LOAD:{:?}", webview.url()));
+                let dom_query = r#"JSON.stringify({
+                    title: document.title,
+                    readyState: document.readyState,
+                    text: document.body ? document.body.innerText : null,
+                    background: document.body ? getComputedStyle(document.body).backgroundColor : null
+                })"#;
+                match webview.evaluate_script_with_callback(dom_query, |result| {
+                    append_log(&format!("MISSIVE_WEBVIEW2_DOM_STATE:{result}"));
+                }) {
+                    Ok(()) => append_log("MISSIVE_WEBVIEW2_DOM_QUERY_SENT"),
+                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_DOM_QUERY_ERROR:{error}")),
+                }
+                self.webview = Some(webview);
+                window.request_redraw();
+            }
+            Err(error) => {
+                append_log(&format!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}"));
+                event_loop.exit();
+            }
+        }
+    }
+}
+
+impl ApplicationHandler for SmokeApp {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
 };
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
@@ -66,8 +184,7 @@ impl ApplicationHandler for SmokeApp {
         };
 
         // Deliberately bypass email sanitisation/CSP for this diagnostic.
-        // It isolates Wry's NavigateToString/child-window path from the
-        // document generator. Production still uses build_email_document.
+        // Keep the test focused on the native Wry/WebView2 child-window path.
         let document = String::from(
             r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Missive WebView2 smoke</title>
@@ -84,8 +201,7 @@ impl ApplicationHandler for SmokeApp {
         ));
 
         let physical_size = window.inner_size();
-        // Match the production layout: a child WebView inset inside a larger
-        // native window, rather than filling the entire parent at (0, 0).
+        // Match the production layout: an inset child inside the parent.
         let left = 405_u32.min(physical_size.width.saturating_sub(320));
         let top = 294_u32.min(physical_size.height.saturating_sub(240));
         let child_width = physical_size.width.saturating_sub(left + 12).max(1);
@@ -103,81 +219,31 @@ impl ApplicationHandler for SmokeApp {
             size: LogicalSize::new(logical_size.width, logical_size.height).into(),
         };
 
-        let builder = WebViewBuilder::new()
-            .with_bounds(bounds)
-            // Deliberately contrast the email document background: the HTML
-            // renderer should replace this fallback magenta with its own CSS
-            // paper colour. This lets CI distinguish rendered HTML from a
-            // created-but-empty WebView2 child surface.
-            .with_background_color((255, 0, 255, 255))
-            .with_visible(true)
-            .with_focused(false)
-            .with_html(document.clone())
-            .with_autoplay(false)
-            .with_general_autofill_enabled(false)
-            .with_clipboard(true)
-            .with_incognito(true)
-            .with_download_started_handler(|_, _| false)
-            .with_navigation_handler(|url| {
-                let policy = navigation_policy(&url);
-                append_log(&format!("MISSIVE_WEBVIEW2_NAVIGATION:{url}:{policy:?}"));
-                match policy {
-                    NavigationPolicy::AllowInView => true,
-                    NavigationPolicy::OpenExternally => {
-                        let _ = webbrowser::open(&url);
-                        false
-                    }
-                    NavigationPolicy::Block => false,
-                }
-            })
-            .with_new_window_req_handler(|url, _| {
-                if navigation_policy(&url) == NavigationPolicy::OpenExternally {
-                    let _ = webbrowser::open(&url);
-                }
-                NewWindowResponse::Deny
-            })
-            .with_additional_browser_args(
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
-            )
-            .with_on_page_load_handler(|event, url| {
-                let event = match event {
-                    wry::PageLoadEvent::Started => "STARTED",
-                    wry::PageLoadEvent::Finished => "FINISHED",
-                };
-                append_log(&format!("MISSIVE_WEBVIEW2_PAGE_LOAD_{event}: {url}"));
-            });
+        self.window = Some(window);
+        self.document = Some(document);
+        self.bounds = Some(bounds);
 
-        match builder.build_as_child(&window) {
-            Ok(webview) => {
-                append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
+        // Production waits until the parent window has been shown and had
+        // time to paint before creating WebView2. Reproduce that sequence:
+        // WebView2 can accept DOM calls yet never present if created too early.
+        let deadline = Instant::now() + Duration::from_millis(750);
+        self.create_webview_after = Some(deadline);
+        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+    }
 
-                // Query the document that was loaded by the builder. Do not
-                // navigate a second time or force focus on the parent HWND.
-                append_log(&format!("MISSIVE_WEBVIEW2_URL_AFTER_LOAD:{:?}", webview.url()));
-                let dom_query = r#"JSON.stringify({
-                    title: document.title,
-                    readyState: document.readyState,
-                    text: document.body ? document.body.innerText : null,
-                    background: document.body ? getComputedStyle(document.body).backgroundColor : null
-                })"#;
-                match webview.evaluate_script_with_callback(dom_query, |result| {
-                    append_log(&format!("MISSIVE_WEBVIEW2_DOM_STATE:{result}"));
-                }) {
-                    Ok(()) => append_log("MISSIVE_WEBVIEW2_DOM_QUERY_SENT"),
-                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_DOM_QUERY_ERROR:{error}")),
-                }
-
-                self.webview = Some(webview);
-                self.window = Some(window);
-                if let Some(window) = self.window.as_ref() {
-                    window.request_redraw();
-                }
-            }
-            Err(error) => {
-                append_log(&format!("MISSIVE_WEBVIEW2_CREATE_ERROR: {error}"));
-                event_loop.exit();
-            }
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.webview.is_some() {
+            return;
         }
+        if self
+            .create_webview_after
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.create_webview_after = None;
+            event_loop.set_control_flow(ControlFlow::Wait);
+            self.create_webview(event_loop);
+        }
+    }
     }
 
     fn window_event(
