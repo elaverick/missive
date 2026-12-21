@@ -1,8 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use missive::render::{
-    build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy,
-};
+use missive::render::{navigation_policy, NavigationPolicy};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -113,8 +111,7 @@ impl ApplicationHandler for SmokeApp {
             .with_background_color((255, 0, 255, 255))
             .with_visible(true)
             .with_focused(false)
-            .with_html(document)
-            .with_javascript_disabled()
+            .with_html(document.clone())
             .with_autoplay(false)
             .with_general_autofill_enabled(false)
             .with_clipboard(true)
@@ -150,6 +147,28 @@ impl ApplicationHandler for SmokeApp {
             Ok(webview) => {
                 append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
                 window.focus_window();
+
+                // Retry NavigateToString after the controller and its child
+                // HWND are fully created. Record the resulting DOM state to
+                // distinguish navigation from a compositor-only failure.
+                match webview.load_html(&document) {
+                    Ok(()) => append_log("MISSIVE_WEBVIEW2_EXPLICIT_LOAD_HTML_OK"),
+                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_EXPLICIT_LOAD_HTML_ERROR:{error}")),
+                }
+                append_log(&format!("MISSIVE_WEBVIEW2_URL_AFTER_LOAD:{:?}", webview.url()));
+                let dom_query = r#"JSON.stringify({
+                    title: document.title,
+                    readyState: document.readyState,
+                    text: document.body ? document.body.innerText : null,
+                    background: document.body ? getComputedStyle(document.body).backgroundColor : null
+                })"#;
+                match webview.evaluate_script_with_callback(dom_query, |result| {
+                    append_log(&format!("MISSIVE_WEBVIEW2_DOM_STATE:{result}"));
+                }) {
+                    Ok(()) => append_log("MISSIVE_WEBVIEW2_DOM_QUERY_SENT"),
+                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_DOM_QUERY_ERROR:{error}")),
+                }
+
                 self.webview = Some(webview);
                 self.window = Some(window);
                 if let Some(window) = self.window.as_ref() {

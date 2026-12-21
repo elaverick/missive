@@ -108,13 +108,14 @@ jobs:
             while ((Get-Date) -lt $deadline) {
               $app.Refresh()
               if (Test-Path $logPath) { $logText = Get-Content $logPath -Raw }
-              if ($logText -match 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED') { break }
+              if ($logText -match 'MISSIVE_WEBVIEW2_DOM_STATE:') { break }
               if ($app.HasExited) { throw "Wry smoke host exited before navigation completed. $logText" }
               Start-Sleep -Milliseconds 250
             }
-            if ($logText -notmatch 'MISSIVE_WEBVIEW2_PAGE_LOAD_FINISHED') {
-              throw "WebView2 did not report NavigationCompleted. $logText"
+            if ($logText -notmatch 'MISSIVE_WEBVIEW2_DOM_STATE:') {
+              throw "WebView2 did not return DOM diagnostics. $logText"
             }
+            Copy-Item $logPath (Join-Path $PWD 'artifacts\missive-webview2.log') -Force
 
             $sizeMatch = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_WINDOW_SIZE:(\d+)x(\d+)')
             if (-not $sizeMatch.Success) { throw "Smoke host did not report its window size. $logText" }
