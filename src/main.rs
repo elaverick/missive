@@ -1985,33 +1985,38 @@ impl MissiveApp {
             });
 
         let rect = disclosure.response.rect;
-        // Two quiet strokes create a shallow inset shadow/highlight rather than
-        // a hard border or alert-style banner treatment.
+        // A fine dark edge and a short alpha falloff just inside the surface
+        // create a genuine inset shadow. The low-opacity bands blend into the
+        // taupe rather than reading as a border or alert banner.
+        let shadow_rgb = if dark_mode { (0, 0, 0) } else { (82, 70, 52) };
         ui.painter().line_segment(
             [rect.left_top(), Pos2::new(rect.right(), rect.top())],
             Stroke::new(
                 1.0,
-                if dark_mode {
-                    Color32::from_rgba_unmultiplied(0, 0, 0, 55)
-                } else {
-                    Color32::from_rgba_unmultiplied(82, 70, 52, 32)
-                },
+                Color32::from_rgba_unmultiplied(
+                    shadow_rgb.0,
+                    shadow_rgb.1,
+                    shadow_rgb.2,
+                    if dark_mode { 48 } else { 34 },
+                ),
             ),
         );
-        ui.painter().line_segment(
-            [
-                Pos2::new(rect.left(), rect.top() + 1.0),
-                Pos2::new(rect.right(), rect.top() + 1.0),
-            ],
-            Stroke::new(
-                1.0,
-                if dark_mode {
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 12)
-                } else {
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 80)
-                },
-            ),
-        );
+        for (offset, alpha) in [24, 18, 13, 9, 6, 3, 1].into_iter().enumerate() {
+            let top = rect.top() + 1.0 + offset as f32;
+            ui.painter().rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(rect.left(), top),
+                    Pos2::new(rect.right(), top + 1.0),
+                ),
+                0.0,
+                Color32::from_rgba_unmultiplied(
+                    shadow_rgb.0,
+                    shadow_rgb.1,
+                    shadow_rgb.2,
+                    if dark_mode { alpha + 8 } else { alpha },
+                ),
+            );
+        }
 
         disclosure.inner
     }
