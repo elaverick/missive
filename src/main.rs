@@ -8,6 +8,8 @@ use raw_window_handle::HasWindowHandle;
 use raw_window_handle::RawWindowHandle;
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, Rect as WryRect, WebView, WebViewBuilder};
+#[cfg(target_os = "windows")]
+use wry::WebViewBuilderExtWindows;
 use eframe::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Frame, Id, Layout, Margin, Pos2, Rect,
     RichText, Sense, Stroke, Vec2,
@@ -2486,6 +2488,15 @@ impl MissiveApp {
                             }
                             NewWindowResponse::Deny
                         });
+
+                    // WebView2's accelerated child surface can remain blank on
+                    // systems where its GPU process cannot share the desktop
+                    // compositor's device. Force Chromium's software path so
+                    // the embedded reader paints reliably in the native pane.
+                    #[cfg(target_os = "windows")]
+                    let builder = builder.with_additional_browser_args(
+                        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
+                    );
 
                     match builder.build_as_child(frame) {
                         Ok(webview) => {
