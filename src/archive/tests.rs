@@ -224,8 +224,9 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
     archive.ingest(&message).unwrap();
     assert!(archive.list_messages().unwrap()[0].preview.contains("margin"));
 
-    // Simulate an archive written by the previous parser version, then reopen
-    // it so Archive::open exercises the automatic version-1 to version-2 migration.
+    // Simulate a genuine pre-v3 archive: remove the new HTML column and lower
+    // the schema version before reopening through the v3 migration path.
+    archive.connection.execute_batch("ALTER TABLE messages DROP COLUMN body_html;").unwrap();
     archive.connection.pragma_update(None, "user_version", 1_i64).unwrap();
     drop(archive);
 
@@ -236,7 +237,7 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
     assert_eq!(refreshed[0].preview, "Welcome to Missive. A quiet inbox.");
     assert!(refreshed[0].unread);
     let version: i64 = archive.connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
 
     let inbox_labels: i64 = archive.connection.query_row(
         "SELECT count(*) FROM labels WHERE kind='folder' AND value='inbox'",
