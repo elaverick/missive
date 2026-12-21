@@ -4,6 +4,7 @@ mod ingest;
 mod maintenance;
 mod model;
 mod mime;
+pub mod html;
 mod query;
 pub(crate) mod samples;
 mod schema;

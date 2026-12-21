@@ -39,6 +39,8 @@ pub struct NewMessage {
     pub subject: String,
     pub preview: String,
     pub body_text: String,
+    /// Sanitized HTML fragment, available to the future message renderer.
+    pub body_html: Option<String>,
     pub unread: bool,
     pub headers_json: String,
     pub raw_mime: Vec<u8>,
@@ -57,6 +59,8 @@ pub struct MessageRecord {
     pub subject: String,
     pub preview: String,
     pub body_text: String,
+    /// Sanitized HTML fragment, available to the future message renderer.
+    pub body_html: Option<String>,
     pub display_date: String,
     pub display_time: String,
     pub unread: bool,
