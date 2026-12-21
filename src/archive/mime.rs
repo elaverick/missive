@@ -343,7 +343,23 @@ pub(crate) fn parse_message(
     collect_mime_parts(&parsed, &mut attachments, &mut plain_text, &mut html_text)?;
     let sanitized_html = html_text
         .iter()
-        .filter_map(|html| sanitize_html(html).ok().map(|safe| safe.as_str().to_string()))
+        .filter_map(|html| {
+            sanitize_html(html).ok().map(|safe| {
+                let blocked_remote_images = safe.blocked_remote();
+                let mut sanitized = safe.as_str().to_string();
+                if blocked_remote_images > 0 {
+                    let image_label = if blocked_remote_images == 1 {
+                        "image"
+                    } else {
+                        "images"
+                    };
+                    sanitized.push_str(&format!(
+                        "<p><strong>Remote images blocked</strong> — Missive blocked {blocked_remote_images} remote {image_label} to protect your privacy. Some parts of this message may not be visible.</p>"
+                    ));
+                }
+                sanitized
+            })
+        })
         .filter(|html| !html.is_empty())
         .collect::<Vec<_>>();
     let body_html = if sanitized_html.is_empty() {
@@ -478,6 +494,8 @@ mod tests {
         assert!(!html.contains("<script"));
         assert!(!html.contains("javascript:"));
         assert!(!html.contains("tracker.example"));
+        assert!(html.contains("Remote images blocked"));
+        assert!(html.contains("blocked 1 remote image"));
         assert!(message.body_text.contains("Welcome"));
     }
 

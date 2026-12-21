@@ -209,10 +209,11 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
             "Subject: HTML notification\r\n",
             "Message-ID: {}\r\n",
             "Date: Sun, 20 Dec 2026 10:00:00 +0000\r\n",
-            "Content-Type: text/plain; charset=UTF-8\r\n",
+            "Content-Type: text/html; charset=UTF-8\r\n",
             "\r\n",
             "<html><head><style>body{{margin:0;padding:0}}</style></head>",
-            "<body><p>Welcome to Missive.</p><p>A quiet inbox.</p></body></html>"
+            "<body><p>Welcome to Missive.</p><p>A quiet inbox.</p>",
+            "<img src=\"https://tracker.example/upgrade.gif\"></body></html>"
         ),
         message_id
     )
@@ -224,10 +225,9 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
     archive.ingest(&message).unwrap();
     assert!(archive.list_messages().unwrap()[0].preview.contains("margin"));
 
-    // Simulate a genuine pre-v3 archive: remove the new HTML column and lower
-    // the schema version before reopening through the v3 migration path.
-    archive.connection.execute_batch("ALTER TABLE messages DROP COLUMN body_html;").unwrap();
-    archive.connection.pragma_update(None, "user_version", 1_i64).unwrap();
+    // Simulate a v3 archive that already has sanitised HTML but has not yet
+    // recorded blocked remote images in the displayed message body.
+    archive.connection.pragma_update(None, "user_version", 3_i64).unwrap();
     drop(archive);
 
     let archive = Archive::open(&database_path, blob_root).unwrap();
@@ -236,8 +236,11 @@ fn reparsing_existing_messages_replaces_legacy_html_previews_and_preserves_state
     assert_eq!(refreshed[0].body_text, "Welcome to Missive.\n\nA quiet inbox.");
     assert_eq!(refreshed[0].preview, "Welcome to Missive. A quiet inbox.");
     assert!(refreshed[0].unread);
+    let stored_html = refreshed[0].body_html.as_deref().expect("HTML should be rebuilt during v4 migration");
+    assert!(stored_html.contains("Remote images blocked"));
+    assert!(stored_html.contains("blocked 1 remote image"));
     let version: i64 = archive.connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
 
     let inbox_labels: i64 = archive.connection.query_row(
         "SELECT count(*) FROM labels WHERE kind='folder' AND value='inbox'",

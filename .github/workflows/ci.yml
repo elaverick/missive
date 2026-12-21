@@ -269,13 +269,13 @@ jobs:
               sleep 1.5
               xdotool mousemove --sync 0 0
               sleep 0.25
-              capture_window "artifacts/missive-inbox-\${appearance}-no-scrollbar.png"
+              capture_window "artifacts/missive-inbox-${appearance}-no-scrollbar.png"
 
               # The preview contains real paragraph text. Check the native
               # child WebView body, not just the parent egui window, so a blank
               # or black WebView fails this smoke test.
-              html_body_colors=$(convert "artifacts/missive-inbox-\${appearance}-no-scrollbar.png" -crop 720x330+406+294 +repage -format "%k" info:)
-              echo "\${appearance} HTML body unique colours: $html_body_colors"
+              html_body_colors=$(convert "artifacts/missive-inbox-${appearance}-no-scrollbar.png" -crop 720x330+406+294 +repage -format "%k" info:)
+              echo "${appearance} HTML body unique colours: $html_body_colors"
               test "$html_body_colors" -gt 20
 
               # Hover the right edge of the selected first row. This reveals

@@ -77,10 +77,8 @@ impl Archive {
             blobs: ContentStore::new(blob_root),
         };
 
-        // Version 2 also refreshes parsed message text. This is deliberately a
-        // one-time migration so previously imported HTML-heavy messages receive
-        // the improved preview extraction without reprocessing the archive on
-        // every launch.
+        // Schema upgrades that change message parsing re-read the original
+        // stored MIME once, refreshing HTML and text without touching mail state.
         if previous_version < schema::SCHEMA_VERSION {
             archive.reparse_stored_mime_messages()?;
             archive.connection.pragma_update(

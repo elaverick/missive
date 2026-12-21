@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use crate::archive::{ArchiveError, Result};
 
-pub(crate) const SCHEMA_VERSION: i64 = 3;
+pub(crate) const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE messages (
@@ -102,6 +102,12 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
         let transaction = connection.transaction()?;
         transaction.execute_batch("ALTER TABLE messages ADD COLUMN body_html TEXT;")?;
         transaction.pragma_update(None, "user_version", 3_i64)?;
+        transaction.commit()?;
+        version = 3;
+    }
+    if version < 4 {
+        let transaction = connection.transaction()?;
+        transaction.pragma_update(None, "user_version", 4_i64)?;
         transaction.commit()?;
     }
     Ok(())
