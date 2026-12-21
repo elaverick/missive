@@ -92,7 +92,7 @@ jobs:
             public int Bottom;
           }
           public static class MissiveUser32 {
-            [DllImport("user32.dll", SetLastError = true)]
+            [DllImport("user32.dll", EntryPoint = "GetWindowRect", SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             private static extern bool GetWindowRectNative(IntPtr hWnd, out MissiveWindowRect rect);
             public static MissiveWindowRect GetWindowRect(IntPtr hWnd) {
