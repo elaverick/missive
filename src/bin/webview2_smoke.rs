@@ -1,10 +1,14 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use missive::render::{navigation_policy, NavigationPolicy};
+use missive::render::{is_wry_html_data_url, navigation_policy, NavigationPolicy};
 use std::{
     fs::OpenOptions,
     io::Write,
     path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use winit::{
@@ -17,7 +21,7 @@ use winit::{
 };
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
-    NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
+    NewWindowResponse, Rect, WebView, WebViewBuilder,
 };
 
 fn append_log(message: &str) {
@@ -70,16 +74,32 @@ impl SmokeApp {
             .with_clipboard(true)
             .with_incognito(true)
             .with_download_started_handler(|_, _| false)
-            .with_navigation_handler(|url| {
-                let policy = navigation_policy(&url);
-                append_log(&format!("MISSIVE_WEBVIEW2_NAVIGATION:{url}:{policy:?}"));
-                match policy {
-                    NavigationPolicy::AllowInView => true,
-                    NavigationPolicy::OpenExternally => {
-                        let _ = webbrowser::open(&url);
-                        false
+            .with_navigation_handler({
+                let initial_html_navigation = Arc::new(AtomicBool::new(true));
+                move |url| {
+                    let initial_wry_document = is_wry_html_data_url(&url)
+                        && initial_html_navigation
+                            .compare_exchange(
+                                true,
+                                false,
+                                Ordering::Relaxed,
+                                Ordering::Relaxed,
+                            )
+                            .is_ok();
+                    let policy = if initial_wry_document {
+                        NavigationPolicy::AllowInView
+                    } else {
+                        navigation_policy(&url)
+                    };
+                    append_log(&format!("MISSIVE_WEBVIEW2_NAVIGATION:{url}:{policy:?}"));
+                    match policy {
+                        NavigationPolicy::AllowInView => true,
+                        NavigationPolicy::OpenExternally => {
+                            let _ = webbrowser::open(&url);
+                            false
+                        }
+                        NavigationPolicy::Block => false,
                     }
-                    NavigationPolicy::Block => false,
                 }
             })
             .with_new_window_req_handler(|url, _| {
@@ -88,9 +108,6 @@ impl SmokeApp {
                 }
                 NewWindowResponse::Deny
             })
-            .with_additional_browser_args(
-                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
-            )
             .with_on_page_load_handler(|event, url| {
                 let event = match event {
                     wry::PageLoadEvent::Started => "STARTED",
