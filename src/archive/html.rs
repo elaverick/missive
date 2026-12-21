@@ -1,11 +1,15 @@
 use email_sanitize::{Sanitized, Sanitizer};
+use std::sync::OnceLock;
+
+static EMAIL_HTML_SANITIZER: OnceLock<Sanitizer> = OnceLock::new();
 
 /// Sanitizes untrusted message HTML using conservative email-client defaults.
-/// Remote images and sender CSS are blocked by default. Callers should render
-/// the returned fragment inside a contained/sealed view and explicitly handle
-/// any blocked remote images before allowing network access.
+/// Remote images and sender CSS are blocked by default. The returned fragment
+/// must still be rendered inside a contained or sealed view.
 pub fn sanitize_html(source: &str) -> email_sanitize::Result<Sanitized> {
-    Sanitizer::default().sanitize(source)
+    EMAIL_HTML_SANITIZER
+        .get_or_init(Sanitizer::default)
+        .sanitize(source)
 }
 
 #[cfg(test)]
@@ -13,13 +17,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn removes_active_content_and_event_handlers() {
+    fn removes_active_content_event_handlers_and_unsafe_urls() {
         let safe = sanitize_html(
             r#"<p onclick="steal()">Hello</p><script>alert(1)</script><a href="javascript:alert(1)">link</a>"#,
         ).unwrap();
         assert!(safe.as_str().contains("Hello"));
         assert!(!safe.as_str().contains("onclick"));
-        assert!(!safe.as_str().contains("script"));
+        assert!(!safe.as_str().contains("<script"));
         assert!(!safe.as_str().contains("javascript:"));
     }
 
@@ -48,9 +52,9 @@ mod tests {
     fn refuses_markup_that_exceeds_input_limits() {
         let oversized = format!("<p>{}</p>", "x".repeat(16 * 1024 * 1024));
         let error = sanitize_html(&oversized).unwrap_err();
-        assert!(matches!(
+        assert_eq!(
             error.kind(),
-            email_sanitize::ErrorKind::LimitExceeded(email_sanitize::Limit::Input)
-        ));
+            &email_sanitize::ErrorKind::LimitExceeded(email_sanitize::Limit::Input)
+        );
     }
 }

@@ -49,13 +49,13 @@ impl Archive {
         transaction.execute(
             "INSERT INTO messages (
                 message_id, in_reply_to, thread_key, sent_at_unix, normalized_subject,
-                body_text, sender_text, raw_sha256, raw_size_bytes, raw_mime_type, raw_relative_path,
+                body_text, body_html, sender_text, raw_sha256, raw_size_bytes, raw_mime_type, raw_relative_path,
                 headers_jsonb, display_date, display_time, preview_text, is_unread
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, jsonb(?12), ?13, ?14, ?15, ?16)
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, jsonb(?13), ?14, ?15, ?16, ?17)
              ON CONFLICT(message_id) DO UPDATE SET
                 in_reply_to=excluded.in_reply_to, thread_key=excluded.thread_key,
                 sent_at_unix=excluded.sent_at_unix, normalized_subject=excluded.normalized_subject,
-                body_text=excluded.body_text, sender_text=excluded.sender_text,
+                body_text=excluded.body_text, body_html=excluded.body_html, sender_text=excluded.sender_text,
                 raw_sha256=excluded.raw_sha256, raw_size_bytes=excluded.raw_size_bytes,
                 raw_mime_type=excluded.raw_mime_type, raw_relative_path=excluded.raw_relative_path,
                 headers_jsonb=excluded.headers_jsonb,
@@ -63,7 +63,7 @@ impl Archive {
                 preview_text=excluded.preview_text, is_unread=excluded.is_unread",
             params![
                 message.message_id, message.in_reply_to, thread_key,
-                message.sent_at_unix, normalized_subject, message.body_text, sender_text,
+                message.sent_at_unix, normalized_subject, message.body_text, message.body_html, sender_text,
                 raw.sha256, raw.byte_len as i64, "message/rfc822", raw.relative_path, metadata_text,
                 message.display_date, message.display_time, message.preview,
                 if message.unread { 1_i64 } else { 0_i64 }

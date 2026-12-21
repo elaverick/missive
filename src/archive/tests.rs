@@ -16,6 +16,7 @@ fn schema_migrates_and_seeds_the_original_inbox() {
     assert_eq!(foreign_keys, 1);
     assert_eq!(journal_mode.to_lowercase(), "wal");
     assert_eq!(synchronous, 2);
+    assert!(archive.connection.prepare("SELECT body_html FROM messages").is_ok());
     assert_eq!(archive.seed_if_empty().unwrap(), 11);
     assert_eq!(archive.seed_if_empty().unwrap(), 0);
     let messages = archive.list_messages().unwrap();
@@ -161,6 +162,34 @@ fn raw_mime_ingestion_extracts_participants_body_and_binary_attachments() {
     assert_eq!(archive.read_blob(&sha).unwrap(), vec![1, 2, 3, 4]);
     assert_eq!(archive.read_raw_message("<mime-study@example.test>").unwrap().as_slice(), raw);
     assert_eq!(archive.search(&SearchQuery::parse("eastern approach")).unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn sanitized_html_is_persisted_and_returned_with_message_records() {
+    let root = temporary_root();
+    let mut archive = Archive::open_in_memory(root.join("blobs")).unwrap();
+    let raw = concat!(
+        "From: sender@example.test\r\n",
+        "Subject: HTML archive\r\n",
+        "Message-ID: <html-archive@example.test>\r\n",
+        "Content-Type: text/html; charset=UTF-8\r\n",
+        "\r\n",
+        "<html><body><p onclick=\"bad()\">A quiet message</p>",
+        "<img src=\"https://tracker.example/pixel.gif\"></body></html>"
+    );
+    archive.ingest_mime(raw.as_bytes(), true, Vec::new()).unwrap();
+
+    let listed = archive.list_messages().unwrap();
+    assert_eq!(listed.len(), 1);
+    let html = listed[0].body_html.as_deref().expect("HTML should survive the archive round trip");
+    assert!(html.contains("A quiet message"));
+    assert!(!html.contains("onclick"));
+    assert!(!html.contains("tracker.example"));
+
+    let searched = archive.search(&SearchQuery::parse("quiet message")).unwrap();
+    assert_eq!(searched.len(), 1);
+    assert_eq!(searched[0].body_html.as_deref(), Some(html));
     let _ = std::fs::remove_dir_all(root);
 }
 

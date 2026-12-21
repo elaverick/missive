@@ -50,6 +50,7 @@ fn sample(
         subject: subject.to_string(),
         preview: preview.to_string(),
         body_text,
+        body_html: None,
         unread,
         headers_json,
         raw_mime,

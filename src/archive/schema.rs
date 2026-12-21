@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use crate::archive::{ArchiveError, Result};
 
-pub(crate) const SCHEMA_VERSION: i64 = 2;
+pub(crate) const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE messages (
@@ -87,7 +87,7 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
     let _: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
     connection.pragma_update(None, "synchronous", 2_i64)?;
     connection.busy_timeout(std::time::Duration::from_secs(5))?;
-    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let mut version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version > SCHEMA_VERSION {
         return Err(ArchiveError::Invalid(format!("archive schema version {version} is newer than this application supports")));
     }
@@ -95,6 +95,13 @@ pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
         let transaction = connection.transaction()?;
         transaction.execute_batch(SCHEMA_V1)?;
         transaction.pragma_update(None, "user_version", 1_i64)?;
+        transaction.commit()?;
+        version = 1;
+    }
+    if version < 3 {
+        let transaction = connection.transaction()?;
+        transaction.execute_batch("ALTER TABLE messages ADD COLUMN body_html TEXT;")?;
+        transaction.pragma_update(None, "user_version", 3_i64)?;
         transaction.commit()?;
     }
     Ok(())

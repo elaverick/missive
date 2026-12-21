@@ -4,7 +4,7 @@ use rusqlite::{params_from_iter, types::Value, Connection, Row};
 
 const MESSAGE_COLUMNS: &str = "
     m.id, m.message_id, m.in_reply_to, m.thread_key, m.sent_at_unix,
-    m.normalized_subject, m.preview_text, m.body_text, m.display_date, m.display_time,
+    m.normalized_subject, m.preview_text, m.body_text, m.body_html, m.display_date, m.display_time,
     m.is_unread,
     COALESCE((SELECT p.display_name FROM participants p WHERE p.message_id=m.id AND p.role='from' LIMIT 1), ''),
     COALESCE((SELECT p.address FROM participants p WHERE p.message_id=m.id AND p.role='from' LIMIT 1), '')
@@ -20,13 +20,14 @@ fn map_message(row: &Row<'_>, searched: bool) -> rusqlite::Result<MessageRecord>
         subject: row.get(5)?,
         preview: row.get(6)?,
         body_text: row.get(7)?,
-        display_date: row.get(8)?,
-        display_time: row.get(9)?,
-        unread: row.get::<_, i64>(10)? != 0,
-        sender_name: row.get(11)?,
-        sender_address: row.get(12)?,
-        search_rank: if searched { Some(row.get(13)?) } else { None },
-        snippet: if searched { row.get(14)? } else { None },
+        body_html: row.get(8)?,
+        display_date: row.get(9)?,
+        display_time: row.get(10)?,
+        unread: row.get::<_, i64>(11)? != 0,
+        sender_name: row.get(12)?,
+        sender_address: row.get(13)?,
+        search_rank: if searched { Some(row.get(14)?) } else { None },
+        snippet: if searched { row.get(15)? } else { None },
     })
 }
 

@@ -1,6 +1,7 @@
 use crate::archive::model::{NewAttachment, NewMessage, Participant, ParticipantRole};
 use crate::archive::{Archive, ArchiveError, Result};
 use crate::archive::html::sanitize_html;
+use crate::archive::html::sanitize_html;
 use mailparse::{addrparse_header, dateparse, parse_mail, DispositionType, MailAddr, MailHeaderMap};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -341,6 +342,16 @@ pub(crate) fn parse_message(
     let mut plain_text = Vec::new();
     let mut html_text = Vec::new();
     collect_mime_parts(&parsed, &mut attachments, &mut plain_text, &mut html_text)?;
+    let sanitized_html = html_text
+        .iter()
+        .filter_map(|html| sanitize_html(html).ok().map(|safe| safe.as_str().to_string()))
+        .filter(|html| !html.is_empty())
+        .collect::<Vec<_>>();
+    let body_html = if sanitized_html.is_empty() {
+        None
+    } else {
+        Some(sanitized_html.join("\n"))
+    };
     let body_text = if plain_text.is_empty() {
         html_text.iter().map(|html| html_to_text(html)).collect::<Vec<_>>().join("\n\n")
     } else {
@@ -450,6 +461,30 @@ mod tests {
         assert_eq!(message.preview, "Welcome to Missive. A quiet inbox.");
         assert!(!message.preview.contains("margin"));
         assert!(!message.preview.contains("<"));
+    }
+
+    #[test]
+    fn html_mime_parts_keep_only_sanitized_markup_for_rendering() {
+        let raw = concat!(
+            "From: sender@example.test\r\n",
+            "Subject: HTML notification\r\n",
+            "Message-ID: <safe-html@example.test>\r\n",
+            "Content-Type: text/html; charset=UTF-8\r\n",
+            "\r\n",
+            "<html><body><p onclick=\"steal()\">Welcome</p>",
+            "<script>alert(1)</script>",
+            "<a href=\"javascript:alert(1)\">open</a>",
+            "<img src=\"https://tracker.example/pixel.gif\"></body></html>"
+        );
+
+        let message = parse_message(raw.as_bytes(), true, Vec::new()).unwrap();
+        let html = message.body_html.expect("sanitized HTML should be retained");
+        assert!(html.contains("Welcome"));
+        assert!(!html.contains("onclick"));
+        assert!(!html.contains("<script"));
+        assert!(!html.contains("javascript:"));
+        assert!(!html.contains("tracker.example"));
+        assert!(message.body_text.contains("Welcome"));
     }
 
     #[test]
