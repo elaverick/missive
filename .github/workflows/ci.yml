@@ -30,6 +30,13 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Validate Microsoft OAuth build configuration
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MISSIVE_MICROSOFT_CLIENT_ID)) {
+            throw "Set the repository Actions Variable MISSIVE_MICROSOFT_CLIENT_ID before building Missive."
+          }
+
       - name: Install Linux system libraries
         if: runner.os == 'Linux'
         run: |
