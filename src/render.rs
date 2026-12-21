@@ -99,6 +99,15 @@ pub fn build_email_document(
     }
 
     let sanitized = sanitize_html(untrusted_fragment)?;
+    let blocked_remote_images = sanitized.blocked_remote();
+    let blocked_images_notice = if blocked_remote_images > 0 {
+        let image_label = if blocked_remote_images == 1 { "image" } else { "images" };
+        format!(
+            r#"<aside class="missive-blocked-remote" role="note"><strong>Remote images blocked</strong><p>Missive blocked {blocked_remote_images} remote {image_label} to protect your privacy. Some parts of this message may not be visible.</p></aside>"#
+        )
+    } else {
+        String::new()
+    };
     let (background, foreground, muted, link) = if style.dark_mode {
         ("#222321", "#e5e2d8", "#a6a399", "#c2a77d")
     } else {
@@ -146,6 +155,17 @@ pub fn build_email_document(
       padding: 22px 34px 30px;
       max-width: 100%;
     }}
+    .missive-blocked-remote {{
+      margin: 0 0 1.35em;
+      padding: 11px 14px;
+      border: 1px solid {muted};
+      border-radius: 5px;
+      background: {background};
+      color: {muted};
+      font-size: .92em;
+      line-height: 1.5;
+    }}
+    .missive-blocked-remote p {{ margin: .25em 0 0; }}
     p {{ margin: 0 0 1.15em; }}
     p:last-child {{ margin-bottom: 0; }}
     a {{ color: {link}; text-decoration: underline; text-underline-offset: 2px; }}
@@ -163,7 +183,7 @@ pub fn build_email_document(
   </style>
 </head>
 <body>
-  <main class="message-body">{message_html}</main>
+  <main class="message-body">{blocked_images_notice}{message_html}</main>
 </body>
 </html>"#,
         color_scheme = if style.dark_mode { "dark" } else { "light" },
@@ -268,6 +288,28 @@ mod tests {
         assert!(!parsed.attributes.iter().any(|(name, _)| name.starts_with("on")));
         assert!(!document.contains("tracker.example"));
         assert!(!document.contains("javascript:"));
+    }
+
+    #[test]
+    fn tells_the_reader_when_remote_images_were_blocked() {
+        let document = build_email_document(
+            r#"<img src="https://images.example.test/campaign.jpg">"#,
+            EmailRenderStyle::default(),
+        )
+        .unwrap();
+        let parsed = parse(&document);
+
+        assert!(parsed.text.contains("Remote images blocked"));
+        assert!(parsed.text.contains("blocked 1 remote image"));
+        assert!(parsed.text.contains("protect your privacy"));
+        assert!(!document.contains("images.example.test"));
+
+        let ordinary = build_email_document(
+            "<p>A message with local text.</p>",
+            EmailRenderStyle::default(),
+        )
+        .unwrap();
+        assert!(!ordinary.contains("Remote images blocked"));
     }
 
     #[test]

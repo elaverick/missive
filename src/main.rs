@@ -3,6 +3,7 @@ use missive::microsoft::{FetchedMessage, MicrosoftSession};
 use missive::render::{
     build_email_document, navigation_policy, EmailRenderStyle, NavigationPolicy, ReaderFont,
 };
+#[cfg(target_os = "linux")]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, Rect as WryRect, WebView, WebViewBuilder};
@@ -11,6 +12,7 @@ use eframe::egui::{
     RichText, Sense, Stroke, Vec2,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(target_os = "linux")]
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -2378,10 +2380,20 @@ impl MissiveApp {
             )
             .into(),
         };
+        let webview_background = if self.dark_mode {
+            (34, 35, 33, 255)
+        } else {
+            (255, 254, 248, 255)
+        };
 
         let webview_error = if let Some(webview) = self.html_webview.as_ref() {
-            let mut failure = None;
-            if self.html_webview_document.as_deref() != Some(document.as_str()) {
+            let mut failure = webview
+                .set_background_color(webview_background)
+                .err()
+                .map(|error| format!("Message view background could not be updated: {error}"));
+            if failure.is_none()
+                && self.html_webview_document.as_deref() != Some(document.as_str())
+            {
                 match webview.load_html(&document) {
                     Ok(()) => self.html_webview_document = Some(document.clone()),
                     Err(error) => failure = Some(format!("Message HTML could not be loaded: {error}")),
@@ -2404,7 +2416,13 @@ impl MissiveApp {
                 Ok(()) => {
                     let builder = WebViewBuilder::new()
                         .with_bounds(child_bounds)
+                        .with_background_color(webview_background)
+                        .with_focused(false)
                         .with_html(document.clone())
+                        .with_on_page_load_handler(|event, url| {
+                            #[cfg(debug_assertions)]
+                            eprintln!("Missive HTML view {event:?}: {url}");
+                        })
                         .with_javascript_disabled()
                         .with_autoplay(false)
                         .with_general_autofill_enabled(false)
@@ -2479,9 +2497,9 @@ impl eframe::App for MissiveApp {
                     let drag = ui.interact(
                         header_rect,
                         Id::new("window_drag_region"),
-                        Sense::click_and_drag(),
+                        Sense::drag(),
                     );
-                    if drag.drag_started() {
+                    if drag.drag_started_by(egui::PointerButton::Primary) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                     }
 
