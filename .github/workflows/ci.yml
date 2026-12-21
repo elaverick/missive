@@ -140,22 +140,39 @@ jobs:
               $bitmap.Save((Join-Path $PWD 'artifacts\missive-webview2.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 
               $unique = [System.Collections.Generic.HashSet[int]]::new()
-              [long]$darkSamples = 0
+              [long]$darkTextSamples = 0
+              [long]$documentPaperSamples = 0
+              [long]$fallbackMagentaSamples = 0
               [long]$sampleCount = 0
-              [long]$brightnessTotal = 0
-              for ($y = $top; $y -lt ($top + $bodyHeight); $y += 2) {
+
+              # Exclude the desktop taskbar from the child-window rectangle.
+              # The document CSS is #fffef8; the native WebView2 fallback is
+              # magenta. This distinguishes actual HTML painting from an
+              # initialized-but-empty child surface.
+              $contentBottom = [math]::Max($top, $top + $bodyHeight - 52)
+              for ($y = $top; $y -lt $contentBottom; $y += 2) {
                 for ($x = $left; $x -lt ($left + $bodyWidth); $x += 2) {
                   $pixel = $bitmap.GetPixel($x, $y)
                   [void]$unique.Add(($pixel.R -shl 16) -bor ($pixel.G -shl 8) -bor $pixel.B)
-                  $brightnessTotal += [int]$pixel.R + [int]$pixel.G + [int]$pixel.B
                   $sampleCount++
-                  if ($pixel.R -lt 70 -and $pixel.G -lt 70 -and $pixel.B -lt 70) { $darkSamples++ }
+
+                  if ($pixel.R -ge 245 -and $pixel.G -ge 244 -and $pixel.B -ge 235) {
+                    $documentPaperSamples++
+                  }
+                  if ($pixel.R -ge 220 -and $pixel.G -le 45 -and $pixel.B -ge 220) {
+                    $fallbackMagentaSamples++
+                  }
+                  if ($pixel.R -lt 130 -and $pixel.G -lt 130 -and $pixel.B -lt 130) {
+                    $darkTextSamples++
+                  }
                 }
               }
-              $averageBrightness = $brightnessTotal / (3.0 * $sampleCount)
-              Write-Host ("WebView2 child pixels: {0},{1} {2}x{3}; {4} unique colours; average brightness {5}; dark text samples {6}" -f $left, $top, $bodyWidth, $bodyHeight, $unique.Count, [math]::Round($averageBrightness, 1), $darkSamples)
-              if ($unique.Count -lt 30 -or $averageBrightness -lt 190 -or $darkSamples -lt 40) {
-                throw "WebView2 child surface did not paint the HTML smoke document."
+
+              $paperRatio = $documentPaperSamples / [double]$sampleCount
+              $fallbackRatio = $fallbackMagentaSamples / [double]$sampleCount
+              Write-Host ("WebView2 HTML child: bounds={0},{1} {2}x{3}; colors={4}; CSS paper={5:P1}; magenta fallback={6:P1}; dark text={7}" -f $left, $top, $bodyWidth, $bodyHeight, $unique.Count, $paperRatio, $fallbackRatio, $darkTextSamples)
+              if ($unique.Count -lt 30 -or $paperRatio -lt 0.75 -or $fallbackRatio -gt 0.02 -or $darkTextSamples -lt 100) {
+                throw "WebView2 child exists but the HTML document did not paint its CSS background and message text."
               }
             }
             finally {

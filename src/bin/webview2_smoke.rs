@@ -103,7 +103,11 @@ impl ApplicationHandler for SmokeApp {
 
         let builder = WebViewBuilder::new()
             .with_bounds(bounds)
-            .with_background_color((255, 254, 248, 255))
+            // Deliberately contrast the email document background: the HTML
+            // renderer should replace this fallback magenta with its own CSS
+            // paper colour. This lets CI distinguish rendered HTML from a
+            // created-but-empty WebView2 child surface.
+            .with_background_color((255, 0, 255, 255))
             .with_visible(true)
             .with_focused(false)
             .with_html(document)
