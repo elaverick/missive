@@ -136,7 +136,16 @@ jobs:
 
             $domLine = [regex]::Match($logText, 'MISSIVE_WEBVIEW2_DOM_STATE:(.+)')
             if (-not $domLine.Success) { throw "WebView2 DOM state was empty. $logText" }
-            $dom = $domLine.Groups[1].Value | ConvertFrom-Json
+            # Wry's evaluate_script_with_callback callback returns the
+            # JavaScript JSON.stringify() result as a JSON-encoded string.
+            # PowerShell therefore needs two decoding passes.
+            $domPayload = $domLine.Groups[1].Value | ConvertFrom-Json
+            if ($domPayload -is [string]) {
+              $dom = $domPayload | ConvertFrom-Json
+            } else {
+              $dom = $domPayload
+            }
+            Write-Host ("DOM title={0}; readyState={1}; background={2}; text={3}" -f $dom.title, $dom.readyState, $dom.background, $dom.text)
             if ($dom.readyState -ne 'complete' -or
                 $dom.text -notmatch 'Page content rendered successfully' -or
                 $dom.background -ne 'rgb(255, 254, 248)') {
