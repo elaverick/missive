@@ -16,7 +16,7 @@ use winit::{
 };
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
-    NewWindowResponse, Rect, WebView, WebViewBuilder,
+    NewWindowResponse, Rect, WebView, WebViewBuilder, WebViewBuilderExtWindows,
 };
 
 fn append_log(message: &str) {
@@ -54,6 +54,7 @@ impl ApplicationHandler for SmokeApp {
             .with_position(PhysicalPosition::new(0, 0))
             .with_decorations(false)
             .with_clip_children(true)
+            .with_resizable(false)
             .with_visible(true);
         let window = match event_loop.create_window(attributes) {
             Ok(window) => window,
@@ -135,6 +136,9 @@ impl ApplicationHandler for SmokeApp {
                 }
                 NewWindowResponse::Deny
             })
+            .with_additional_browser_args(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
+            )
             .with_on_page_load_handler(|event, url| {
                 let event = match event {
                     wry::PageLoadEvent::Started => "STARTED",
@@ -146,15 +150,9 @@ impl ApplicationHandler for SmokeApp {
         match builder.build_as_child(&window) {
             Ok(webview) => {
                 append_log("MISSIVE_WEBVIEW2_CHILD_CREATED");
-                window.focus_window();
 
-                // Retry NavigateToString after the controller and its child
-                // HWND are fully created. Record the resulting DOM state to
-                // distinguish navigation from a compositor-only failure.
-                match webview.load_html(&document) {
-                    Ok(()) => append_log("MISSIVE_WEBVIEW2_EXPLICIT_LOAD_HTML_OK"),
-                    Err(error) => append_log(&format!("MISSIVE_WEBVIEW2_EXPLICIT_LOAD_HTML_ERROR:{error}")),
-                }
+                // Query the document that was loaded by the builder. Do not
+                // navigate a second time or force focus on the parent HWND.
                 append_log(&format!("MISSIVE_WEBVIEW2_URL_AFTER_LOAD:{:?}", webview.url()));
                 let dom_query = r#"JSON.stringify({
                     title: document.title,
@@ -190,21 +188,6 @@ impl ApplicationHandler for SmokeApp {
     ) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(physical_size) => {
-                if let (Some(window), Some(webview)) =
-                    (self.window.as_ref(), self.webview.as_ref())
-                {
-                    let logical_size =
-                        physical_size.to_logical::<f64>(window.scale_factor());
-                    let bounds = Rect {
-                        position: LogicalPosition::new(0.0, 0.0).into(),
-                        size: LogicalSize::new(logical_size.width, logical_size.height).into(),
-                    };
-                    if let Err(error) = webview.set_bounds(bounds) {
-                        append_log(&format!("MISSIVE_WEBVIEW2_RESIZE_ERROR: {error}"));
-                    }
-                }
-            }
             WindowEvent::RedrawRequested => {}
             _ => {}
         }
