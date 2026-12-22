@@ -513,6 +513,16 @@ impl MissiveApp {
         response.clicked()
     }
 
+    fn window_is_maximized(ctx: &egui::Context) -> bool {
+        ctx.input(|input| input.viewport().maximized.unwrap_or(false))
+    }
+
+    fn toggle_window_maximized(ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(
+            !Self::window_is_maximized(ctx),
+        ));
+    }
+
     fn window_control_button(
         ui: &mut egui::Ui,
         rect: Rect,
@@ -696,7 +706,7 @@ impl MissiveApp {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
 
-                    let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+                    let maximized = Self::window_is_maximized(ctx);
                     if Self::window_control_button(
                         ui,
                         maximize_rect,
@@ -704,7 +714,7 @@ impl MissiveApp {
                         maximized,
                         reveal,
                     ) {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                        Self::toggle_window_maximized(ctx);
                     }
 
                     if Self::window_control_button(
@@ -1949,7 +1959,7 @@ impl MissiveApp {
                         Pos2::new(center.x - 3.0, center.y + 4.0),
                         Pos2::new(center.x - 6.0, center.y),
                     ];
-                    painter.add(egui::Shape::line(eye, Stroke::new(1.0, ink)));
+                    painter.add(egui::Shape::line(eye, Stroke::new(1.0_f32, ink)));
                     painter.circle_filled(center, 1.4, ink);
                     if !images_allowed {
                         painter.line_segment(
@@ -1957,7 +1967,7 @@ impl MissiveApp {
                                 Pos2::new(center.x - 6.0, center.y + 6.0),
                                 Pos2::new(center.x + 6.0, center.y - 6.0),
                             ],
-                            Stroke::new(1.0, ink),
+                            Stroke::new(1.0_f32, ink),
                         );
                     }
                     ui.add_space(9.0);
@@ -1985,32 +1995,21 @@ impl MissiveApp {
             });
 
         let rect = disclosure.response.rect;
-        // A fine dark edge and a short alpha falloff just inside the surface
-        // create a genuine inset shadow. The low-opacity bands blend into the
-        // taupe rather than reading as a border or alert banner.
-        // Use a deep, desaturated brown rather than a pale highlight: the
-        // overhanging metadata surface should cast a clearly darker shadow
-        // onto the disclosure strip. The falloff softens it into the surface.
+        // Cast only a soft, dark shadow onto the disclosure surface. There is
+        // deliberately no edge stroke: the graduated falloff should read as
+        // depth from the overhang, not as a dividing rule.
         let shadow_rgb = if dark_mode { (0, 0, 0) } else { (44, 37, 27) };
-        let edge_alpha = 72;
-        ui.painter().line_segment(
-            [rect.left_top(), Pos2::new(rect.right(), rect.top())],
-            Stroke::new(
-                1.0,
-                Color32::from_rgba_unmultiplied(
-                    shadow_rgb.0,
-                    shadow_rgb.1,
-                    shadow_rgb.2,
-                    edge_alpha,
-                ),
-            ),
-        );
-        for (offset, alpha) in [52, 40, 29, 19, 11, 5, 2].into_iter().enumerate() {
-            let top = rect.top() + 1.0 + offset as f32;
+        let shadow_alpha = if dark_mode {
+            [42, 32, 23, 16, 10, 6, 3, 1]
+        } else {
+            [34, 27, 21, 15, 10, 6, 3, 1]
+        };
+        for (offset, alpha) in shadow_alpha.into_iter().enumerate() {
+            let top = rect.top() + offset as f32 * 1.25;
             ui.painter().rect_filled(
                 Rect::from_min_max(
                     Pos2::new(rect.left(), top),
-                    Pos2::new(rect.right(), top + 1.0),
+                    Pos2::new(rect.right(), top + 1.5),
                 ),
                 0.0,
                 Color32::from_rgba_unmultiplied(
@@ -2770,12 +2769,16 @@ impl eframe::App for MissiveApp {
                         ui.cursor().min,
                         Vec2::new(ui.available_width(), header_height),
                     );
+                    // The frameless title bar supports both native-style
+                    // dragging and the standard double-click maximise/restore.
                     let drag = ui.interact(
                         header_rect,
                         Id::new("window_drag_region"),
-                        Sense::drag(),
+                        Sense::click_and_drag(),
                     );
-                    if drag.drag_started_by(egui::PointerButton::Primary) {
+                    if drag.double_clicked() {
+                        Self::toggle_window_maximized(ctx);
+                    } else if drag.drag_started_by(egui::PointerButton::Primary) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                     }
 
