@@ -1930,7 +1930,7 @@ impl MissiveApp {
 
         let disclosure = Frame::new()
             .fill(background)
-            .inner_margin(Margin::symmetric(34, 9))
+            .inner_margin(Margin::symmetric(34, 7))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
@@ -1988,7 +1988,11 @@ impl MissiveApp {
         // A fine dark edge and a short alpha falloff just inside the surface
         // create a genuine inset shadow. The low-opacity bands blend into the
         // taupe rather than reading as a border or alert banner.
-        let shadow_rgb = if dark_mode { (0, 0, 0) } else { (82, 70, 52) };
+        // Use a deep, desaturated brown rather than a pale highlight: the
+        // overhanging metadata surface should cast a clearly darker shadow
+        // onto the disclosure strip. The falloff softens it into the surface.
+        let shadow_rgb = if dark_mode { (0, 0, 0) } else { (44, 37, 27) };
+        let edge_alpha = 72;
         ui.painter().line_segment(
             [rect.left_top(), Pos2::new(rect.right(), rect.top())],
             Stroke::new(
@@ -1997,11 +2001,11 @@ impl MissiveApp {
                     shadow_rgb.0,
                     shadow_rgb.1,
                     shadow_rgb.2,
-                    if dark_mode { 48 } else { 34 },
+                    edge_alpha,
                 ),
             ),
         );
-        for (offset, alpha) in [24, 18, 13, 9, 6, 3, 1].into_iter().enumerate() {
+        for (offset, alpha) in [52, 40, 29, 19, 11, 5, 2].into_iter().enumerate() {
             let top = rect.top() + 1.0 + offset as f32;
             ui.painter().rect_filled(
                 Rect::from_min_max(
@@ -2013,7 +2017,7 @@ impl MissiveApp {
                     shadow_rgb.0,
                     shadow_rgb.1,
                     shadow_rgb.2,
-                    if dark_mode { alpha + 8 } else { alpha },
+                    alpha,
                 ),
             );
         }
@@ -2068,7 +2072,7 @@ impl MissiveApp {
         inner.show(ui, |ui| {
             ui.set_min_size(pane_size);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let toolbar_height = 50.0;
+                let toolbar_height = 44.0;
                 let footer_height = 58.0;
                 let toolbar = ui.allocate_ui_with_layout(
                     Vec2::new(pane_size.x, toolbar_height),
@@ -2108,7 +2112,7 @@ impl MissiveApp {
                     Vec2::new(pane_size.x, body_height),
                     Layout::top_down(Align::Min),
                     |ui| {
-                        ui.add_space(28.0);
+                        ui.add_space(20.0);
                         ui.horizontal(|ui| {
                             ui.add_space(34.0);
                             Self::text(
@@ -2129,7 +2133,7 @@ impl MissiveApp {
                             ui.add_space(34.0);
                             Self::text(ui, email.time.as_str(), Self::sans(11.5), Self::muted());
                         });
-                        ui.add_space(14.0);
+                        ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             ui.add_space(34.0);
                             Self::text(
@@ -2139,7 +2143,7 @@ impl MissiveApp {
                                 Self::ink(),
                             );
                         });
-                        ui.add_space(22.0);
+                        ui.add_space(14.0);
                         if remote_images_blocked > 0
                             && self.html_webview_error.is_none()
                         {
