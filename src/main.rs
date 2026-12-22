@@ -2886,7 +2886,7 @@ impl eframe::App for MissiveApp {
                                                 splitter_rect.center().y + marker_half_height,
                                             ),
                                         ],
-                                        Stroke::new(if active { 1.4 } else { 1.0 }, marker_color),
+                                        Stroke::new(if active { 1.4_f32 } else { 1.0_f32 }, marker_color),
                                     );
                                 }
 
