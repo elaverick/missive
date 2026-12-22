@@ -101,6 +101,7 @@ struct LinkedAccount {
 
 struct MissiveApp {
     selected: usize,
+    list_column_ratio: f32,
     archive: Option<Archive>,
     emails: Vec<Email>,
     last_search: String,
@@ -203,6 +204,7 @@ impl Default for MissiveApp {
             emails,
             last_search: String::new(),
             selected: 0,
+            list_column_ratio: 0.30,
             section: if std::env::var_os("MISSIVE_SETTINGS_PREVIEW").is_some() {
                 "settings"
             } else {
@@ -278,6 +280,17 @@ impl Default for MissiveApp {
             html_webview_create_after: None,
         }
     }
+}
+
+fn message_list_width(columns_width: f32, preferred_ratio: f32) -> f32 {
+    const MIN_LIST_WIDTH: f32 = 270.0;
+    const MAX_LIST_WIDTH: f32 = 520.0;
+    const MIN_READING_WIDTH: f32 = 240.0;
+
+    let maximum = (columns_width - MIN_READING_WIDTH)
+        .max(MIN_LIST_WIDTH)
+        .min(MAX_LIST_WIDTH);
+    (columns_width * preferred_ratio).clamp(MIN_LIST_WIDTH, maximum)
 }
 
 fn missive_font_definitions() -> egui::FontDefinitions {
@@ -2803,18 +2816,82 @@ impl eframe::App for MissiveApp {
                             Layout::left_to_right(Align::Min),
                             |ui| {
                                 ui.add_space(26.0);
-                                let list_width = (ui.available_width() * 0.34).clamp(270.0, 330.0);
-                                // Reserve the scrollbar's full width outside
-                                // the message content so the thumb can never cover text.
+                                // Keep the list width proportional as the window
+                                // resizes, while preserving the existing scrollbar
+                                // gutter and a useful minimum reading width.
                                 const SCROLLBAR_GUTTER: f32 = 19.0;
+                                const SPLITTER_GAP: f32 = 21.0;
+                                const READING_RIGHT_MARGIN: f32 = 42.0;
+                                let columns_left = ui.cursor().left();
+                                let columns_width = (ui.available_width()
+                                    - SCROLLBAR_GUTTER
+                                    - SPLITTER_GAP
+                                    - READING_RIGHT_MARGIN)
+                                    .max(1.0);
+                                let list_width =
+                                    message_list_width(columns_width, self.list_column_ratio);
+
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(list_width + SCROLLBAR_GUTTER, content_height),
                                     Layout::top_down(Align::Min),
                                     |ui| self.draw_message_list(ui),
                                 );
 
-                                ui.add_space(40.0 - SCROLLBAR_GUTTER);
-                                let reading_width = (ui.available_width() - 42.0).max(220.0);
+                                // The gap itself is the handle: no permanent
+                                // visual affordance, just a resize cursor and a
+                                // small muted marker while hovered or dragging.
+                                let (splitter_rect, splitter_response) = ui.allocate_exact_size(
+                                    Vec2::new(SPLITTER_GAP, content_height),
+                                    Sense::click_and_drag(),
+                                );
+                                let splitter_response = splitter_response
+                                    .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                                if splitter_response.dragged() {
+                                    if let Some(pointer_x) = ui
+                                        .input(|input| input.pointer.interact_pos())
+                                        .map(|position| position.x)
+                                    {
+                                        let dragged_width = pointer_x
+                                            - columns_left
+                                            - SCROLLBAR_GUTTER
+                                            - SPLITTER_GAP * 0.5;
+                                        self.list_column_ratio =
+                                            (dragged_width / columns_width).clamp(0.0, 1.0);
+                                    }
+                                }
+
+                                if splitter_response.hovered() || splitter_response.dragged() {
+                                    let active = splitter_response.dragged()
+                                        || splitter_response.is_pointer_button_down_on();
+                                    let marker_alpha = if active { 112 } else { 58 };
+                                    let marker_color = if self.dark_mode {
+                                        Color32::from_rgba_unmultiplied(
+                                            190, 181, 163, marker_alpha,
+                                        )
+                                    } else {
+                                        Color32::from_rgba_unmultiplied(
+                                            119, 106, 84, marker_alpha,
+                                        )
+                                    };
+                                    let marker_x = splitter_rect.center().x;
+                                    let marker_half_height = if active { 22.0 } else { 13.0 };
+                                    ui.painter().line_segment(
+                                        [
+                                            Pos2::new(
+                                                marker_x,
+                                                splitter_rect.center().y - marker_half_height,
+                                            ),
+                                            Pos2::new(
+                                                marker_x,
+                                                splitter_rect.center().y + marker_half_height,
+                                            ),
+                                        ],
+                                        Stroke::new(if active { 1.4 } else { 1.0 }, marker_color),
+                                    );
+                                }
+
+                                let reading_width =
+                                    (ui.available_width() - READING_RIGHT_MARGIN).max(220.0);
                                 ui.allocate_ui_with_layout(
                                     Vec2::new(reading_width, content_height),
                                     Layout::top_down(Align::Min),
@@ -2969,6 +3046,14 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn message_list_width_respects_minimum_maximum_and_reader_space() {
+        assert_eq!(message_list_width(1_000.0, 0.30), 300.0);
+        assert_eq!(message_list_width(600.0, 0.30), 270.0);
+        assert_eq!(message_list_width(1_000.0, 0.80), 520.0);
+        assert_eq!(message_list_width(700.0, 0.70), 460.0);
+    }
 
     #[test]
     fn serif_font_family_is_registered() {
