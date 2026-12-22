@@ -204,7 +204,7 @@ impl Default for MissiveApp {
             emails,
             last_search: String::new(),
             selected: 0,
-            list_column_ratio: 0.30,
+            list_column_ratio: 0.3022,
             section: if std::env::var_os("MISSIVE_SETTINGS_PREVIEW").is_some() {
                 "settings"
             } else {
@@ -3050,6 +3050,7 @@ mod tests {
     #[test]
     fn message_list_width_respects_minimum_maximum_and_reader_space() {
         assert_eq!(message_list_width(1_000.0, 0.30), 300.0);
+        assert!((message_list_width(1_092.0, 0.3022) - 330.0).abs() < 0.1);
         assert_eq!(message_list_width(600.0, 0.30), 270.0);
         assert_eq!(message_list_width(1_000.0, 0.80), 520.0);
         assert_eq!(message_list_width(700.0, 0.70), 460.0);
